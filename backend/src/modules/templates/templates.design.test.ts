@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { copyFile, unlink } from 'fs/promises';
 import {
   duplicateTemplate,
@@ -149,6 +151,26 @@ describe('prepareTemplateContent', () => {
     expect(() =>
       prepareTemplateContent({ channel: 'email', editor_mode: 'visual', design, body: 'x' }),
     ).toThrow(/footer/i);
+  });
+
+  it.each(['school-email', 'pu', 'college'])(
+    'preserves the approved %s design through saving and email payload generation',
+    (name) => {
+      const body = readFileSync(join(__dirname, 'education-email', name + '.html'), 'utf8');
+      const prepared = prepareTemplateContent({ channel: 'email', editor_mode: 'html', body });
+
+      expect(prepared.html_body === body).toBe(true);
+      expect(resolveEmailPayload({ ...prepared, body }, {}).html === body).toBe(true);
+      expect(prepared.text_body).not.toMatch(/@media|Educational Website Solutions for/);
+    },
+  );
+
+  it('sanitizes a modified copy of an approved design', () => {
+    const source = readFileSync(join(__dirname, 'education-email', 'school-email.html'), 'utf8');
+    const body = source.replace('</body>', '<script>discard me</script></body>');
+    const prepared = prepareTemplateContent({ channel: 'email', editor_mode: 'html', body });
+
+    expect(prepared.html_body).not.toMatch(/<script|discard me|<style/);
   });
 
   it('sanitizes custom HTML and distinguishes it from visual mode', () => {

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Educational Website Solutions for Colleges | Swaragh Technologies</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    @media (max-width: 1199px) {
+      .site-header {
+        padding: 20px 44px !important;
+      }
+      .hero-section {
+        padding: 46px 44px !important;
+        gap: 28px !important;
+      }
+      .content-body {
+        padding: 42px 44px 48px !important;
+      }
+      .site-footer {
+        padding: 34px 44px 0 !important;
+      }
+    }
+    @media (max-width: 991px) {
+      .site-header {
+        padding: 18px 32px !important;
+      }
+      .header-logo {
+        height: 54px !important;
+      }
+      .hero-section {
+        padding: 40px 32px !important;
+        gap: 24px !important;
+      }
+      .content-body {
+        padding: 36px 32px 42px !important;
+      }
+      .project-card--left {
+        margin-right: -28px !important;
+      }
+      .project-card--right {
+        margin-left: -28px !important;
+      }
+      .solutions-grid {
+        gap: 16px !important;
+      }
+      .solution-card {
+        padding: 20px 20px 22px !important;
+      }
+      .experience-banner {
+        padding: 30px 28px !important;
+      }
+      .client-logos img {
+        height: 42px !important;
+      }
+      .site-footer {
+        padding: 30px 32px 0 !important;
+      }
+      .footer-info {
+        padding-bottom: 30px !important;
+      }
+    }
+    @media (max-width: 767px) {
+      body {
+        background-color: #ffffff !important;
+      }
+      .email-wrapper {
+        box-shadow: none !important;
+      }
+      .site-header {
+        padding: 16px 20px !important;
+      }
+      .header-logo {
+        height: 44px !important;
+      }
+      .header-tagline {
+        font-size: 10.5px !important;
+      }
+      .hero-section {
+        flex-direction: column !important;
+        text-align: center !important;
+        padding: 32px 20px 36px !important;
+        gap: 24px !important;
+      }
+      .hero-subtitle {
+        margin: 0 auto 22px !important;
+      }
+      .hero-media {
+        justify-content: center !important;
+      }
+      .hero-mascot {
+        width: 240px !important;
+      }
+      .content-body {
+        padding: 28px 20px 34px !important;
+      }
+      .projects-collage {
+        padding: 10px 0 20px !important;
+      }
+      .project-card {
+        width: 33% !important;
+      }
+      .project-card--center {
+        width: 38% !important;
+      }
+      .project-card--left {
+        margin-right: -14px !important;
+      }
+      .project-card--right {
+        margin-left: -14px !important;
+      }
+      .solutions-grid {
+        grid-template-columns: 1fr !important;
+        gap: 14px !important;
+      }
+      .experience-banner {
+        padding: 26px 20px !important;
+      }
+      .client-logos {
+        gap: 16px 22px !important;
+        margin: 18px auto 34px !important;
+      }
+      .client-logos img {
+        height: 36px !important;
+      }
+      .experience-stats {
+        flex-direction: column !important;
+        gap: 16px !important;
+      }
+      .stat-item + .stat-item {
+        border-left: none !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.25) !important;
+        padding-top: 16px !important;
+        width: 100% !important;
+      }
+      .site-footer {
+        flex-direction: row !important;
+        align-items: flex-end !important;
+        justify-content: space-between !important;
+        text-align: left !important;
+        gap: 12px !important;
+        padding: 24px 20px 0 !important;
+      }
+      .footer-info {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        padding-bottom: 24px !important;
+      }
+      .footer-logo {
+        height: 36px !important;
+        margin: 0 0 4px !important;
+      }
+      .footer-tagline {
+        font-size: 11px !important;
+        margin-bottom: 12px !important;
+      }
+      .footer-contacts {
+        gap: 8px !important;
+      }
+      .footer-contacts li {
+        justify-content: flex-start !important;
+        gap: 8px !important;
+        font-size: 11.5px !important;
+      }
+      .footer-icon {
+        width: 22px !important;
+        height: 22px !important;
+      }
+      .footer-icon svg {
+        width: 12px !important;
+        height: 12px !important;
+      }
+      .footer-mascot-wrap {
+        flex: 0 0 135px !important;
+        justify-content: flex-end !important;
+      }
+      .footer-mascot {
+        width: 135px !important;
+      }
+    }
+    @media (max-width: 420px) {
+      .site-header {
+        padding: 14px 16px !important;
+      }
+      .header-logo {
+        height: 34px !important;
+      }
+      .header-tagline {
+        font-size: 9.5px !important;
+      }
+      .content-body {
+        padding: 24px 16px 30px !important;
+      }
+      .btn-primary {
+        width: 100% !important;
+        justify-content: center !important;
+      }
+      .site-footer {
+        padding: 22px 16px 0 !important;
+        gap: 10px !important;
+      }
+      .footer-contacts li {
+        font-size: 11px !important;
+      }
+      .footer-mascot-wrap {
+        flex: 0 0 112px !important;
+      }
+      .footer-mascot {
+        width: 112px !important;
+      }
+    }
+  </style>
+</head>
+<body style="box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #eef2f6; color: #1f2937; line-height: 1.6; -webkit-font-smoothing: antialiased;">
+  <div class="email-wrapper" style="box-sizing: border-box; margin: 0 auto; padding: 0; width: 100%; max-width: 1280px; background-color: #ffffff; box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08); overflow: hidden;">
+    <!-- Header -->
+    <header class="site-header" style="box-sizing: border-box; margin: 0; padding: 22px 64px; display: flex; align-items: center; justify-content: space-between; background-color: #ffffff;">
+      <img src="https://soft.swaragh.net/uploads/files/a2b082cb-c393-4b31-a090-28ff9b8a2753.png" alt="Swaragh Technologies" class="header-logo" style="max-width: 100%; height: 64px; display: block; width: auto;">
+      <div class="header-tagline" style="box-sizing: border-box; margin: 0; padding: 0; font-size: 13px; font-weight: 500; color: #163b65; text-align: right; line-height: 1.45; letter-spacing: 0.5px; text-transform: uppercase;">
+        Website Design<br>&amp; Development
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <section class="hero-section" style="box-sizing: border-box; margin: 0; padding: 56px 64px; background: linear-gradient(135deg, #007bd8 0%, #0072cc 100%); display: flex; align-items: center; justify-content: space-between; gap: 40px; color: #ffffff;">
+      <div class="hero-content" style="box-sizing: border-box; margin: 0; padding: 0; flex: 1 1 55%; max-width: 640px; min-width: 0;">
+        <p class="hero-eyebrow" style="box-sizing: border-box; margin: 0; padding: 0; font-size: 13px; font-weight: 600; color: #f8c324; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 12px;">Educational Website Solutions</p>
+        <h1 class="hero-title" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(26px, 3.3vw, 44px); font-weight: 700; line-height: 1.2; color: #ffffff; margin-bottom: 16px;">
+          Your Colleges website deserves to make a great first <span class="highlight" style="color: #f8c324;">impression.</span>
+        </h1>
+        <p class="hero-subtitle" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(14px, 1.3vw, 17px); font-weight: 400; color: #e8f4ff; line-height: 1.6; margin-bottom: 26px; max-width: 520px;">
+          A well-designed website helps parents discover what makes your institution special.
+        </p>
+        <a href="https://www.swaragh.com" target="_blank" rel="noopener noreferrer" class="btn-primary" style="color: #111827; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; background-color: #f8c324; font-size: 14px; font-weight: 600; padding: 13px 26px; border-radius: 6px; transition: background-color 0.2s ease, transform 0.15s ease;">
+          Explore our work <span>&#8599;</span>
+        </a>
+      </div>
+      <div class="hero-media" style="box-sizing: border-box; margin: 0; padding: 0; flex: 0 0 auto; display: flex; justify-content: flex-end;">
+        <img src="https://soft.swaragh.net/uploads/files/91f4cf54-9d1b-4b73-922c-e46d91a10a93.png" alt="Swaragh 20 Years Mascot" class="hero-mascot" style="max-width: 100%; height: auto; display: block; width: clamp(230px, 32vw, 420px);">
+      </div>
+    </section>
+
+    <!-- Main Content -->
+    <main class="content-body" style="box-sizing: border-box; margin: 0; padding: 52px 64px 60px;">
+      <!-- Intro Letter -->
+      <section class="intro-section" style="box-sizing: border-box; margin: 0; padding: 0;">
+        <p class="intro-greeting" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(16px, 1.4vw, 18px); line-height: 1.7; color: #111827; margin-bottom: 20px;"><strong>Dear</strong> College Management,</p>
+        <p style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(14px, 1.2vw, 16px); line-height: 1.7; color: #1f2937; margin-bottom: 16px;">
+          Today's students explore colleges through Google searches and increasingly through AI-powered platforms like ChatGPT and Gemini.
+        </p>
+        <p class="intro-question" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(14px, 1.2vw, 16px); line-height: 1.7; color: #111827; margin-bottom: 16px; font-weight: 700;">
+          Is your college website making the right impression and helping prospective students discover your institution?
+        </p>
+        <p class="intro-accent" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(14px, 1.2vw, 16px); line-height: 1.7; color: #0084d6; margin-bottom: 16px;">
+          At <strong>Swaragh Technologies</strong>, we design and develop professional college websites that combine modern design, user-friendly navigation and digital visibility.
+        </p>
+        <p class="intro-signature" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(14px, 1.2vw, 16px); line-height: 1.7; color: #111827; margin-bottom: 26px; font-weight: 700;">
+          Educational website designed and developed by Swaragh Technologies
+        </p>
+      </section>
+
+      <!-- Projects Showcase -->
+      <section class="projects-section" style="box-sizing: border-box; margin: 0; padding: 0; margin-top: 12px; margin-bottom: 48px;">
+        <h2 class="section-heading" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.2vw, 16px); font-weight: 700; text-transform: uppercase; color: #111827; letter-spacing: 0.4px; margin-bottom: 10px;">Our Educational Website Projects</h2>
+        <p class="projects-subtitle" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13.5px, 1.15vw, 15px); color: #374151; margin-bottom: 32px;">Thoughtful design. Better user experience. Stronger digital presence.</p>
+        <div class="projects-collage" style="box-sizing: border-box; margin: 0; padding: 18px 0 30px; display: flex; align-items: center; justify-content: center;">
+          <div class="project-card project-card--left" style="box-sizing: border-box; margin: 0; padding: 0; width: clamp(110px, 18vw, 190px); background-color: #ffffff; border-radius: 6px; overflow: hidden; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14); transition: transform 0.25s ease; transform: rotate(-7deg) translateY(12px); margin-right: -28px; z-index: 1;">
+            <img src="https://soft.swaragh.net/uploads/files/7f730568-f029-49ef-adee-f2ac39b1e380.jpg" alt="Educational Website Project 1" style="max-width: 100%; height: auto; display: block; width: 100%;">
+          </div>
+          <div class="project-card project-card--center" style="box-sizing: border-box; margin: 0; padding: 0; width: clamp(125px, 20vw, 210px); background-color: #ffffff; border-radius: 6px; overflow: hidden; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22); transition: transform 0.25s ease; position: relative; z-index: 3;">
+            <img src="https://soft.swaragh.net/uploads/files/6db72912-dd66-4086-bcac-56efd612bf86.jpg" alt="Educational Website Project 2" style="max-width: 100%; height: auto; display: block; width: 100%;">
+          </div>
+          <div class="project-card project-card--right" style="box-sizing: border-box; margin: 0; padding: 0; width: clamp(110px, 18vw, 190px); background-color: #ffffff; border-radius: 6px; overflow: hidden; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14); transition: transform 0.25s ease; transform: rotate(7deg) translateY(12px); margin-left: -28px; z-index: 2;">
+            <img src="https://soft.swaragh.net/uploads/files/5fb52fb9-3005-4e06-879d-3383b1f16e24.jpg" alt="Educational Website Project 3" style="max-width: 100%; height: auto; display: block; width: 100%;">
+          </div>
+        </div>
+        <div class="portfolio-link-wrap" style="box-sizing: border-box; margin: 0; padding: 0; text-align: center; margin-top: 10px;">
+          <a href="https://swaragh.com/portfolio-educational" target="_blank" rel="noopener noreferrer" class="portfolio-link" style="color: #0084d6; text-decoration: underline; font-size: 14px; font-weight: 500; text-underline-offset: 4px;">
+            View educational portfolio &rarr;
+          </a>
+        </div>
+      </section>
+
+      <!-- Solutions -->
+      <section class="solutions-section" style="box-sizing: border-box; margin: 0; padding: 0; margin-bottom: 44px;">
+        <h2 class="section-heading" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.2vw, 16px); font-weight: 700; text-transform: uppercase; color: #111827; letter-spacing: 0.4px; margin-bottom: 10px;">Our Solutions Include</h2>
+        <p class="solutions-subheading" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13.5px, 1.2vw, 16px); font-weight: 600; color: #0084d6; margin-top: 10px; margin-bottom: 24px;">A better digital experience for parents and your institution.</p>
+        <div class="solutions-grid" style="box-sizing: border-box; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px;">
+          <article class="solution-card solution-card--blue" style="box-sizing: border-box; margin: 0; padding: 24px 26px 26px; border-radius: 10px; background-color: #f4f7fb;">
+            <span class="solution-number" style="display: block; font-size: 14px; font-weight: 700; margin-bottom: 8px; color: #0084d6;">01</span>
+            <h3 class="solution-title" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(15px, 1.3vw, 18px); font-weight: 700; color: #111827; margin-bottom: 8px; line-height: 1.35;">Simpler admission journey</h3>
+            <p class="solution-desc" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.1vw, 14.5px); color: #374151; line-height: 1.55;">Clear admission information and enquiry forms.</p>
+          </article>
+          <article class="solution-card solution-card--yellow" style="box-sizing: border-box; margin: 0; padding: 24px 26px 26px; border-radius: 10px; background-color: #fdf8ea;">
+            <span class="solution-number" style="display: block; font-size: 14px; font-weight: 700; margin-bottom: 8px; color: #f5b400;">02</span>
+            <h3 class="solution-title" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(15px, 1.3vw, 18px); font-weight: 700; color: #111827; margin-bottom: 8px; line-height: 1.35;">Better organised information</h3>
+            <p class="solution-desc" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.1vw, 14.5px); color: #374151; line-height: 1.55;">Easy access to academics, facilities, faculty and achievements.</p>
+          </article>
+          <article class="solution-card solution-card--yellow" style="box-sizing: border-box; margin: 0; padding: 24px 26px 26px; border-radius: 10px; background-color: #fdf8ea;">
+            <span class="solution-number" style="display: block; font-size: 14px; font-weight: 700; margin-bottom: 8px; color: #f5b400;">03</span>
+            <h3 class="solution-title" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(15px, 1.3vw, 18px); font-weight: 700; color: #111827; margin-bottom: 8px; line-height: 1.35;">Mobile-friendly &amp; SEO-ready</h3>
+            <p class="solution-desc" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.1vw, 14.5px); color: #374151; line-height: 1.55;">A better browsing experience and improved Google visibility.</p>
+          </article>
+          <article class="solution-card solution-card--blue" style="box-sizing: border-box; margin: 0; padding: 24px 26px 26px; border-radius: 10px; background-color: #f4f7fb;">
+            <span class="solution-number" style="display: block; font-size: 14px; font-weight: 700; margin-bottom: 8px; color: #0084d6;">04</span>
+            <h3 class="solution-title" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(15px, 1.3vw, 18px); font-weight: 700; color: #111827; margin-bottom: 8px; line-height: 1.35;">AI-powered discoverability</h3>
+            <p class="solution-desc" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.1vw, 14.5px); color: #374151; line-height: 1.55;">Structured information that helps AI platforms understand your institution.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Experience Banner -->
+      <section class="experience-banner" style="box-sizing: border-box; margin: 0; padding: 38px 44px; background-color: #0857a6; border-radius: 12px; color: #ffffff; margin-bottom: 24px;">
+        <p class="experience-eyebrow" style="box-sizing: border-box; margin: 0; padding: 0; font-size: 13px; font-weight: 500; color: #f8c324; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">Two Decades of Digital Experience</p>
+        <h2 class="experience-title" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(15px, 1.4vw, 19px); font-weight: 600; color: #ffffff; margin-bottom: 28px;">Experience that makes a difference.</h2>
+        <div class="experience-stats" style="box-sizing: border-box; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; margin-bottom: 26px;">
+          <div class="stat-item" style="box-sizing: border-box; margin: 0; padding: 6px 20px; flex: 1; text-align: center;">
+            <div class="stat-value" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(28px, 3vw, 40px); font-weight: 700; color: #f8c324; line-height: 1.2; margin-bottom: 6px;">20</div>
+            <div class="stat-label" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.2vw, 15px); color: #e6eff8;">Years of experience</div>
+          </div>
+          <div class="stat-item" style="box-sizing: border-box; margin: 0; padding: 6px 20px; flex: 1; text-align: center; border-left: 1px solid rgba(255, 255, 255, 0.28);">
+            <div class="stat-value" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(28px, 3vw, 40px); font-weight: 700; color: #f8c324; line-height: 1.2; margin-bottom: 6px;">100+</div>
+            <div class="stat-label" style="box-sizing: border-box; margin: 0; padding: 0; font-size: clamp(13px, 1.2vw, 15px); color: #e6eff8;">Educational institutions served</div>
+          </div>
+        </div>
+        <p class="experience-note" style="box-sizing: border-box; margin: 0 auto; padding: 0; font-size: clamp(13px, 1.15vw, 15px); color: #e6eff8; text-align: center; line-height: 1.6; max-width: 620px;">
+          Since 2006, Swaragh has been helping educational institutions build and improve their digital presence.
+        </p>
+      </section>
+
+      <!-- Client Logos -->
+      <div class="client-logos" style="box-sizing: border-box; margin: 24px auto 46px; padding: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px 30px;">
+        <img src="https://soft.swaragh.net/uploads/files/5738b26a-350f-478e-b1ac-10adca8d673b.jpg" alt="Client Logo 1" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/7a730b9a-42ac-4e20-8e0f-76d53969bc62.jpg" alt="Client Logo 2" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/c6b2d317-4923-49f0-bad1-fa8eb188cd37.jpg" alt="Client Logo 3" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/40098a50-9e23-4b10-8c27-044fd7ea6d96.jpg" alt="Client Logo 4" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/4dce1292-3029-4c00-9c4b-50f68c116173.jpg" alt="Client Logo 5" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/1c245f30-6cdf-4401-a7cb-f0c4cf4845c8.jpg" alt="Client Logo 6" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/b6ea2c3f-2194-4347-9a95-877989db45e3.jpg" alt="Client Logo 7" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/3f16f20a-b8ce-457d-a646-4cf6fd4629ae.jpg" alt="Client Logo 8" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/a3df67cb-63b3-4c79-82ae-b9bc2a13a290.jpg" alt="Client Logo 9" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+        <img src="https://soft.swaragh.net/uploads/files/1832b11c-5446-4873-a5a0-39c8645f5978.jpg" alt="Client Logo 10" style="max-width: 100%; height: 50px; display: block; width: auto; image-rendering: -webkit-optimize-contrast;">
+      </div>
+
+      <!-- Closing CTA -->
+      <section class="closing-cta" style="box-sizing: border-box; margin: 0; padding: 8px 16px 0; text-align: center;">
+        <h2 class="closing-title" style="box-sizing: border-box; margin: 0 auto 14px; padding: 0; font-size: clamp(20px, 2.2vw, 28px); font-weight: 700; color: #111827; line-height: 1.35; max-width: 600px;">Your website should reflect the quality of education you offer.</h2>
+        <p class="closing-subtitle" style="box-sizing: border-box; margin: 0 auto 24px; padding: 0; font-size: clamp(13.5px, 1.2vw, 16px); color: #0084d6; line-height: 1.6; max-width: 520px;">
+          Would you be open to a brief discussion about improving your school's digital presence?
+        </p>
+        <a href="tel:+919845813007" class="btn-primary" style="color: #111827; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; background-color: #f8c324; font-size: 14px; font-weight: 600; padding: 13px 26px; border-radius: 6px; transition: background-color 0.2s ease, transform 0.15s ease;">
+          Let's discuss your website <span>&#8599;</span>
+        </a>
+        <p class="closing-sublink" style="box-sizing: border-box; margin: 0; padding: 0; margin-top: 14px; font-size: 13.5px; color: #374151;">
+          or explore our work at <a href="https://www.swaragh.com" target="_blank" rel="noopener noreferrer" style="color: #0084d6; text-decoration: none; font-weight: 600;">swaragh.com</a>
+        </p>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer" style="box-sizing: border-box; margin: 0; padding: 48px 64px 0; background-color: #172b43; color: #ffffff; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px;">
+      <div class="footer-info" style="box-sizing: border-box; margin: 0; padding: 0; padding-bottom: 48px;">
+        <img src="https://soft.swaragh.net/uploads/files/ea61c836-3ce1-4518-9331-fc12daebb581.png" alt="Swaragh Technologies" class="footer-logo" style="max-width: 100%; height: 60px; display: block; width: auto; margin-bottom: 8px;">
+        <p class="footer-tagline" style="box-sizing: border-box; margin: 0; padding: 0; font-size: 14px; color: #9eb4ca; margin-bottom: 22px;">Adding wings to your dreams.</p>
+        <ul class="footer-contacts" style="box-sizing: border-box; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 13px;">
+          <li style="box-sizing: border-box; margin: 0; padding: 0; display: flex; align-items: center; gap: 14px; font-size: 15px; color: #e2ecf5;">
+            <span class="footer-icon" aria-hidden="true" style="width: 30px; height: 30px; border-radius: 50%; background-color: #ffffff; color: #172b43; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <svg viewbox="0 0 24 24" style="width: 16px; height: 16px; fill: currentColor;"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z"></path></svg>
+            </span>
+            <a href="tel:+919845813007" style="color: inherit; text-decoration: none;">+91 9845813007</a>
+          </li>
+          <li style="box-sizing: border-box; margin: 0; padding: 0; display: flex; align-items: center; gap: 14px; font-size: 15px; color: #e2ecf5;">
+            <span class="footer-icon" aria-hidden="true" style="width: 30px; height: 30px; border-radius: 50%; background-color: #ffffff; color: #172b43; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <svg viewbox="0 0 24 24" style="width: 16px; height: 16px; fill: currentColor;"><path d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm6.93 6h-3.17a15.65 15.65 0 00-1.38-3.56A8.03 8.03 0 0118.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14A8.2 8.2 0 014 12c0-.69.09-1.35.26-2h3.38a16.52 16.52 0 000 4zm.81 2h3.17a15.65 15.65 0 001.38 3.56A8.03 8.03 0 015.07 16zm3.17-8H5.07a8.03 8.03 0 014.55-3.56A15.65 15.65 0 008.24 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66a14.42 14.42 0 010-4h4.68a14.42 14.42 0 010 4zm.04 5.56A15.65 15.65 0 0015.76 16h3.17a8.03 8.03 0 01-4.55 3.56zM16.36 14a16.52 16.52 0 000-4h3.38c.17.65.26 1.31.26 2s-.09 1.35-.26 2z"></path></svg>
+            </span>
+            <a href="https://www.swaragh.com" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">www.swaragh.com</a>
+          </li>
+          <li style="box-sizing: border-box; margin: 0; padding: 0; display: flex; align-items: center; gap: 14px; font-size: 15px; color: #e2ecf5;">
+            <span class="footer-icon" aria-hidden="true" style="width: 30px; height: 30px; border-radius: 50%; background-color: #ffffff; color: #172b43; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <svg viewbox="0 0 24 24" style="width: 16px; height: 16px; fill: currentColor;"><path d="M12 2a7 7 0 00-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1114.5 9 2.5 2.5 0 0112 11.5z"></path></svg>
+            </span>
+            <span>Yelahanka New Town, Bangalore, India</span>
+          </li>
+        </ul>
+      </div>
+      <div class="footer-mascot-wrap" style="box-sizing: border-box; margin: 0; padding: 0; flex: 0 0 auto; display: flex; justify-content: flex-end;">
+        <img src="https://soft.swaragh.net/uploads/files/7ca46c26-808f-4c9b-aa28-67508681bc66.png" alt="Swaragh Mascot" class="footer-mascot" style="max-width: 100%; height: auto; display: block; width: clamp(220px, 28vw, 380px);">
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
+

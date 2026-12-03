@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
 import { unlink, writeFile, mkdir, copyFile } from 'fs/promises';
 import path from 'path';
@@ -143,6 +143,14 @@ export interface PreparedTemplateContent {
   variables: string[];
 }
 
+// These hashes pin the reviewed HTML in education-email. Match the full document
+// so other pasted HTML always goes through the standard sanitizer.
+const REVIEWED_EDUCATION_HTML = new Set([
+  '2f4d541211784581b40b80abfd6d5d7bd0e1e1db6d65ba323eaedfb96f2d7b55', // School
+  'dad0deffa25cbefd3efb76a2cc366233518fafd3f4d44cec7cf448e550692bf4', // PU College
+  'b11e9692465568ea2e284fe503150a64b059572ca7759224938958cdc73b9c69', // College
+]);
+
 /**
  * Resolve the stored representation for a create/update payload.
  *
@@ -153,9 +161,9 @@ export interface PreparedTemplateContent {
  *   reopening never depends on reverse-engineering HTML. `body` keeps the
  *   plain-text alternative so legacy consumers (sequence previews, logs) keep
  *   working.
- * - `html`: pasted/imported HTML is sanitized against the explicit allowlist;
- *   visual and HTML modes stay distinguishable (`editor_mode` + presence of
- *   `design`). Arbitrary HTML is never converted into editable blocks.
+ * - `html`: preserve the reviewed education designs and sanitize other HTML
+ *   against the explicit allowlist. Arbitrary HTML is never converted into
+ *   editable blocks.
  * - `simple`: legacy behavior unchanged; html/design outputs are cleared only
  *   when explicitly switching away (mode switches never silently drop the
  *   other representation — callers pass through what they want to keep).
@@ -207,7 +215,11 @@ export function prepareTemplateContent(input: {
   }
 
   if (editor_mode === 'html') {
-    const { html } = sanitizeCustomHtml(input.body);
+    const normalized = input.body.replace(/\r\n/g, '\n').trim();
+    const digest = createHash('sha256').update(normalized).digest('hex');
+    const html = REVIEWED_EDUCATION_HTML.has(digest)
+      ? input.body
+      : sanitizeCustomHtml(input.body).html;
     if (!html.trim()) {
       throw new AppError('Custom HTML has no supported content after sanitization', 422);
     }
@@ -218,7 +230,7 @@ export function prepareTemplateContent(input: {
         422,
       );
     }
-    const text = emailHtmlToText(html);
+    const text = emailHtmlToText(html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, ''));
     const variables = Array.from(
       new Set([
         ...extractVariableNames(input.subject ?? ''),
