@@ -16,6 +16,7 @@ import {
   getTaskHandler,
   sendManualOutreachHandler,
   quickSendHandler,
+  listMetaWhatsAppTemplatesHandler,
   createTaskHandler,
   updateTaskHandler,
   unsubscribeOutreachHandler,
@@ -39,6 +40,12 @@ router.delete('/sequences/:id', authorize('admin', 'marketing'), wrap(deleteSequ
 // Lead activity timeline
 router.get('/leads/:leadId/timeline', wrap(getLeadTimelineHandler));
 router.get('/leads/:leadId/logs', wrap(getLeadLogsHandler));
+
+router.get(
+  '/whatsapp/templates',
+  authorize('admin', 'manager', 'sales'),
+  wrap(listMetaWhatsAppTemplatesHandler),
+);
 
 router.post('/send', authorize('admin', 'manager', 'sales'), wrap(sendManualOutreachHandler));
 router.post(

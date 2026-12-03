@@ -24,6 +24,7 @@ export const WHATSAPP_PROVIDER_NAME = 'whatsapp';
 export const whatsappCredentialsSchema = z
   .object({
     phoneNumberId: z.string().min(1, 'phoneNumberId is required'),
+    businessAccountId: z.string().regex(/^\d+$/).optional(),
     apiToken: z.string().min(1, 'apiToken is required'),
     apiVersion: z.string().default('v20.0'),
     /** Optional app secret used to verify inbound webhook HMAC-SHA256 signatures. */
@@ -69,12 +70,17 @@ export interface SendMessageOutput {
  * Throws AppError(404) if the integration row is missing, AppError(422) if
  * the stored credential blob doesn't match the expected shape.
  */
-export async function loadCredentials(providedCredentials?: unknown): Promise<WhatsappCredentials> {
+export async function loadCredentials(
+  providedCredentials?: unknown,
+  requireEnabled = false,
+): Promise<WhatsappCredentials> {
   let parsed: unknown = providedCredentials;
 
   if (providedCredentials === undefined) {
     const row = await findByName(WHATSAPP_PROVIDER_NAME);
     if (!row) throw new AppError('WhatsApp integration not configured', 404);
+    if (requireEnabled && !row.is_enabled)
+      throw new AppError('WhatsApp Cloud API is disabled', 422);
     const enc = await findCredentialsById(row.id);
     if (!enc) throw new AppError('WhatsApp credentials not set', 422);
 
@@ -168,6 +174,104 @@ export async function sendMessage(
     externalId,
     latencyMs: res.latencyMs,
   };
+}
+
+const templatePageSchema = z.object({
+  data: z.array(
+    z.object({
+      name: z.string(),
+      language: z.string(),
+      status: z.string(),
+      components: z.array(
+        z.object({
+          type: z.string(),
+          format: z.string().optional(),
+          text: z.string().optional(),
+        }),
+      ),
+    }),
+  ),
+  paging: z
+    .object({
+      next: z.string().optional(),
+      cursors: z.object({ after: z.string().optional() }).optional(),
+    })
+    .optional(),
+});
+
+export interface ApprovedWhatsAppTemplate {
+  name: string;
+  language: string;
+  body: string;
+}
+
+export async function listApprovedWhatsAppTemplates(
+  name?: string,
+): Promise<ApprovedWhatsAppTemplate[]> {
+  const creds = await loadCredentials(undefined, true);
+  if (!creds.businessAccountId) {
+    throw new AppError(
+      'Set the Meta business account ID in WhatsApp Cloud API settings to load templates.',
+      422,
+    );
+  }
+  if (!/^v\d+\.\d+$/.test(creds.apiVersion))
+    throw new AppError('Invalid WhatsApp API version', 422);
+
+  const url = new URL(
+    `https://graph.facebook.com/${creds.apiVersion}/${creds.businessAccountId}/message_templates`,
+  );
+  url.searchParams.set('fields', 'name,language,status,components');
+  url.searchParams.set('limit', '100');
+  if (name) url.searchParams.set('name', name);
+
+  const signal = AbortSignal.timeout(10_000);
+  const templates: ApprovedWhatsAppTemplate[] = [];
+  const seenCursors = new Set<string>();
+  for (;;) {
+    if (signal.aborted) throw new AppError('The Meta template catalog request timed out.', 502);
+    const response = await loggedFetch(
+      url.toString(),
+      { headers: { authorization: `Bearer ${creds.apiToken}` }, redirect: 'error', signal },
+      { channel: 'whatsapp' },
+    );
+    if (!response.ok) {
+      const message =
+        response.status === 401 || response.status === 403
+          ? 'Meta denied access to the WhatsApp template catalog. Check account access and token permissions.'
+          : 'Could not load the WhatsApp template catalog from Meta.';
+      throw new AppError(message, 502);
+    }
+    const result = templatePageSchema.safeParse(response.data);
+    if (!result.success)
+      throw new AppError('Meta returned an invalid WhatsApp template catalog.', 502);
+
+    for (const template of result.data.data) {
+      if (template.status !== 'APPROVED' || (name && template.name !== name)) continue;
+      // Quick Response currently supports fixed text components without runtime parameters.
+      const supported = template.components.every(
+        ({ type, format, text }) =>
+          (type === 'BODY' || type === 'FOOTER' || (type === 'HEADER' && format === 'TEXT')) &&
+          !!text &&
+          !text.includes('{{'),
+      );
+      if (!supported || !template.components.some(({ type }) => type === 'BODY')) continue;
+
+      templates.push({
+        name: template.name,
+        language: template.language,
+        body: template.components.map(({ text }) => text).join('\n'),
+      });
+    }
+
+    if (!result.data.paging?.next) return templates;
+    // Never follow Meta's pagination URL, which can include credentials.
+    const cursor = result.data.paging.cursors?.after;
+    if (!cursor || seenCursors.has(cursor))
+      throw new AppError('Meta returned invalid WhatsApp template pagination.', 502);
+    seenCursors.add(cursor);
+    url.searchParams.set('after', cursor);
+  }
 }
 
 function maskPhone(p: string): string {

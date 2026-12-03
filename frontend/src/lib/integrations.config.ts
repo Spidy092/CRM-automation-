@@ -10,6 +10,7 @@ export interface FieldDef {
 export const CREDENTIAL_FIELDS: Record<string, FieldDef[]> = {
   whatsapp: [
     { key: 'phoneNumberId', label: 'Phone Number ID', placeholder: '12345678901234' },
+    { key: 'businessAccountId', label: 'Meta business account ID', helpText: 'Optional. Use the account that owns the approved WhatsApp templates you want to show in Quick Response.' },
     { key: 'apiToken', label: 'API Token', type: 'password', placeholder: 'EAAG...' },
     { key: 'apiVersion', label: 'API Version', placeholder: 'v20.0' },
     { key: 'appSecret', label: 'App Secret (for webhook verification)', type: 'password' },

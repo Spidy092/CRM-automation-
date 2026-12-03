@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen, waitFor } from '@/lib/test-utils';
 import { QuickResponseModal } from '../QuickResponseModal';
 import { useTemplates } from '@/api/templates';
-import { useQuickSend } from '@/api/outreach';
+import { useMetaWhatsAppTemplates, useQuickSend } from '@/api/outreach';
 import type { Lead } from '@/types';
 
 vi.mock('@/api/templates', () => ({
@@ -12,6 +12,7 @@ vi.mock('@/api/templates', () => ({
 
 vi.mock('@/api/outreach', () => ({
   useQuickSend: vi.fn(),
+  useMetaWhatsAppTemplates: vi.fn(),
 }));
 
 const useTemplatesMock = vi.mocked(useTemplates);
@@ -38,6 +39,29 @@ describe('QuickResponseModal error handling regression', () => {
       mutateAsync,
       isPending: false,
     } as ReturnType<typeof useQuickSend>);
+  });
+
+  it('previews a Meta template and requires opt-in before sending its name and language', async () => {
+    vi.mocked(useMetaWhatsAppTemplates).mockReturnValue({
+      data: [{ name: 'hello_world', language: 'en_US', body: 'Hello from Meta' }],
+    } as ReturnType<typeof useMetaWhatsAppTemplates>);
+    mutateAsync.mockResolvedValueOnce({});
+    const user = userEvent.setup();
+    renderWithProviders(<QuickResponseModal lead={lead} onClose={vi.fn()} />);
+
+    await user.click(screen.getByRole('tab', { name: 'Meta templates' }));
+    await user.selectOptions(screen.getByLabelText('Approved Meta template'), 'hello_world:en_US');
+    expect(screen.getByText('Hello from Meta')).toBeInTheDocument();
+    const send = screen.getByRole('button', { name: 'Send Meta template' });
+    expect(send).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /recipient opted in/ }));
+    await user.click(send);
+
+    expect(mutateAsync).toHaveBeenCalledWith({
+      leadId: 'lead-1',
+      channel: 'whatsapp',
+      metaTemplate: { name: 'hello_world', language: 'en_US', recipientHasOptedIn: true },
+    });
   });
 
   it('shows the backend error body for a failed custom WhatsApp send', async () => {

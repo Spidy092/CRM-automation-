@@ -50,7 +50,10 @@ import {
   ensureRecipientUnsubscribeLink,
 } from '../templates/templateDesign';
 import { dispatchOutbound } from '../integrations/dispatch';
+import { listApprovedWhatsAppTemplates } from '../integrations/whatsapp/whatsapp.connector';
 import { createOutreachUnsubscribeUrl } from './unsubscribe.service';
+
+export { listApprovedWhatsAppTemplates };
 
 function toSequenceResponse(row: SequenceRow) {
   return { ...row };
@@ -617,7 +620,19 @@ export async function sendQuickMessage(
   let templateId: string | null = input.templateId ?? null;
   let attachments: NonNullable<Awaited<ReturnType<typeof findTemplateById>>>['attachments'] = [];
 
-  if (input.templateId) {
+  if (input.metaTemplate) {
+    assertAccess(lead.assigned_to, toLeadActor(actor), true);
+    const { name, language } = input.metaTemplate;
+    const templates = await listApprovedWhatsAppTemplates(name);
+    const template = templates.find(
+      (candidate) => candidate.name === name && candidate.language === language,
+    );
+    if (!template)
+      throw new AppError('This Meta template is no longer available for Quick Response.', 422);
+
+    message = template.body;
+    dispatchBody = message;
+  } else if (input.templateId) {
     const template = await findTemplateById(input.templateId);
     if (!template) throw new AppError('Template not found', 404);
     if (template.approval_status !== 'approved')
@@ -684,6 +699,9 @@ export async function sendQuickMessage(
     mockMode: false,
     logId: log.id,
     attachments,
+    ...(input.metaTemplate && {
+      metaTemplate: { name: input.metaTemplate.name, language: input.metaTemplate.language },
+    }),
   });
 
   if (!outcome.ok) {
@@ -706,7 +724,11 @@ export async function sendQuickMessage(
     action: 'outreach.quick_send',
     entityType: 'lead',
     entityId: leadId,
-    newValue: { channel: input.channel, templateId },
+    newValue: {
+      channel: input.channel,
+      templateId,
+      ...(input.metaTemplate && { metaTemplate: input.metaTemplate }),
+    },
     ipAddress: actor.ipAddress ?? null,
   });
 

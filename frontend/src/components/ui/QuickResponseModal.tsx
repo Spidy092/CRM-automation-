@@ -3,7 +3,8 @@ import { Button } from './button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useTemplates } from '@/api/templates';
-import { useQuickSend } from '@/api/outreach';
+import { useMetaWhatsAppTemplates, useQuickSend } from '@/api/outreach';
+import type { MetaWhatsAppTemplate, QuickSendInput } from '@/api/outreach';
 import { getApiErrorMessage } from '@/lib/apiError';
 import type { Lead, MessageChannel, Template } from '@/types';
 import { Mail, MessageSquare, Smartphone, Search, X, ArrowLeft } from 'lucide-react';
@@ -70,7 +71,7 @@ export function QuickResponseModal({ lead, onClose }: Props) {
   const [search, setSearch] = useState('');
   const [skipReview, setSkipReview] = useState(false);
   const [reviewTemplate, setReviewTemplate] = useState<Template | null>(null);
-  const [composeMode, setComposeMode] = useState<'template' | 'custom'>('template');
+  const [composeMode, setComposeMode] = useState<'template' | 'custom' | 'meta'>('template');
   const [customSubject, setCustomSubject] = useState('');
   const [customBody, setCustomBody] = useState('');
 
@@ -90,9 +91,10 @@ export function QuickResponseModal({ lead, onClose }: Props) {
   const handleChannelChange = (next: MessageChannel) => {
     setChannel(next);
     setReviewTemplate(null);
+    if (composeMode === 'meta' && next !== 'whatsapp') setComposeMode('template');
   };
 
-  const doSend = async (input: { templateId?: string; body?: string; subject?: string }) => {
+  const doSend = async (input: Omit<QuickSendInput, 'leadId' | 'channel'>) => {
     if (!channel) return;
     try {
       await quickSend.mutateAsync({ leadId: lead.id, channel, ...input });
@@ -210,7 +212,7 @@ export function QuickResponseModal({ lead, onClose }: Props) {
                     type="checkbox"
                     checked={skipReview}
                     onChange={(e) => setSkipReview(e.target.checked)}
-                    disabled={composeMode === 'custom'}
+                    disabled={composeMode !== 'template'}
                     className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
                   />
                   Skip template review step
@@ -236,6 +238,22 @@ export function QuickResponseModal({ lead, onClose }: Props) {
                   >
                     Approved templates
                   </button>
+                  {channel === 'whatsapp' && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={composeMode === 'meta'}
+                      onClick={() => {
+                        setComposeMode('meta');
+                        setReviewTemplate(null);
+                      }}
+                      className={`rounded px-2.5 py-1 text-xs font-medium ${
+                        composeMode === 'meta' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      Meta templates
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="tab"
@@ -266,7 +284,15 @@ export function QuickResponseModal({ lead, onClose }: Props) {
                 )}
               </div>
 
-              {composeMode === 'custom' ? (
+              {composeMode === 'meta' ? (
+                <MetaWhatsAppComposer
+                  destination={activeChannel?.destination(lead) ?? ''}
+                  sending={quickSend.isPending}
+                  onSend={({ name, language }) =>
+                    void doSend({ metaTemplate: { name, language, recipientHasOptedIn: true } })
+                  }
+                />
+              ) : composeMode === 'custom' ? (
                 <CustomMessageComposer
                   channel={channel}
                   destination={activeChannel ? activeChannel.destination(lead) : ''}
@@ -324,6 +350,78 @@ export function QuickResponseModal({ lead, onClose }: Props) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function MetaWhatsAppComposer({ destination, sending, onSend }: {
+  destination: string;
+  sending: boolean;
+  onSend: (template: MetaWhatsAppTemplate) => void;
+}) {
+  const { data, isLoading, error, refetch } = useMetaWhatsAppTemplates(true);
+  const [selection, setSelection] = useState('');
+  const [consented, setConsented] = useState(false);
+  const selected = data?.find(({ name, language }) => `${name}:${language}` === selection);
+
+  return (
+    <div className="flex flex-1 flex-col gap-3 overflow-y-auto text-sm">
+      <p className="text-slate-600">Sending via WhatsApp to <strong>{destination}</strong></p>
+      {isLoading ? (
+        <Skeleton className="h-16 w-full" />
+      ) : error ? (
+        <div role="alert" className="space-y-2">
+          <p>{getApiErrorMessage(error, 'Unable to load approved Meta templates.')}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+        </div>
+      ) : !data?.length ? (
+        <p>No approved Meta text templates without variables are available.</p>
+      ) : (
+        <>
+          <label className="space-y-1">
+            <span className="font-medium">Approved Meta template</span>
+            <select
+              className="block w-full rounded-md border border-slate-300 bg-white p-2"
+              value={selection}
+              disabled={sending}
+              onChange={(event) => {
+                setSelection(event.target.value);
+                setConsented(false);
+              }}
+            >
+              <option value="">Select a template</option>
+              {data.map(({ name, language }) => (
+                <option key={`${name}:${language}`} value={`${name}:${language}`}>
+                  {name} ({language})
+                </option>
+              ))}
+            </select>
+          </label>
+          {selected && (
+            <>
+              <p className="whitespace-pre-wrap rounded-md bg-slate-50 p-3">{selected.body}</p>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={consented}
+                  disabled={sending}
+                  onChange={(event) => setConsented(event.target.checked)}
+                />
+                The recipient opted in to WhatsApp messages from us.
+              </label>
+              <div>
+                <Button
+                  type="button"
+                  disabled={!consented || sending}
+                  onClick={() => onSend(selected)}
+                >
+                  {sending ? 'Sending…' : 'Send Meta template'}
+                </Button>
+              </div>
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

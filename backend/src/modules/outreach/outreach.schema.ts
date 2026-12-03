@@ -148,8 +148,32 @@ export const quickSendSchema = z
     templateId: z.string().uuid().optional(),
     body: z.string().trim().min(1, 'Message body is required').max(10_000).optional(),
     subject: z.string().trim().max(500).optional(),
+    metaTemplate: z
+      .object({
+        name: z
+          .string()
+          .max(512)
+          .regex(/^[a-z0-9_]+$/),
+        language: z
+          .string()
+          .max(24)
+          .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
+        recipientHasOptedIn: z.literal(true),
+      })
+      .strict()
+      .optional(),
   })
   .superRefine((input, ctx) => {
+    if (input.metaTemplate) {
+      if (input.channel !== 'whatsapp' || input.templateId || input.body || input.subject) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['metaTemplate'],
+          message: 'Send a Meta template by itself on the WhatsApp channel.',
+        });
+      }
+      return;
+    }
     if (!input.templateId && !input.body) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
