@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '@/lib/test-utils';
 import { Layout } from '../Layout';
 import { ContentTabs } from '../ContentTabs';
@@ -22,6 +22,15 @@ describe('Layout', () => {
     renderWithProviders(<Layout />, { initialEntries: ['/templates'] });
     expect(screen.getByRole('link', { name: 'Templates' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Templates' })).toHaveClass('bg-slate-950');
+  });
+
+  it('hides Workflows from the sidebar while keeping its page title', () => {
+    renderWithProviders(<Layout />, { initialEntries: ['/automation/workflows'] });
+
+    const sidebar = within(screen.getByRole('navigation'));
+    expect(sidebar.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument();
+    expect(sidebar.getByRole('link', { name: 'Campaign triggers' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText('Workflows')).toBeInTheDocument();
   });
 
   it('keeps only sequences, files, and landing pages in the Content tabs', () => {
