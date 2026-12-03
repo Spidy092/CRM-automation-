@@ -1,3 +1,4 @@
+import { resolveMetaWhatsAppTemplate } from '../outreach/meta-whatsapp-template';
 import { getLeadEnrollmentOptions, getLeadsByIds } from '../leads/leads.service';
 import type { LeadEnrollmentOptions } from '../../shared/types/leadEnrollmentOptions';
 /* eslint-disable @typescript-eslint/no-explicit-any -- TODO: replace with a proper runtime type (legacy debt) */
@@ -243,6 +244,7 @@ async function buildAutomationPreview(campaign: Campaign, mockMode = false): Pro
   const templateIssues: string[] = [];
   const connectorIssues: string[] = [];
   let firstStep: LaunchStep | null = null;
+  let firstStepUsesMeta = false;
 
   if (!campaign.sequence_id) {
     templateIssues.push('Campaign has no outreach sequence.');
@@ -279,6 +281,20 @@ async function buildAutomationPreview(campaign: Campaign, mockMode = false): Pro
           templateIssues.push(
             `${label}: template channel (${template.channel}) does not match the sequence step (${step.channel}).`,
           );
+        }
+        if (template.meta_whatsapp) {
+          if (step === rawStep) firstStepUsesMeta = true;
+          if (template.archived_at) {
+            templateIssues.push(`${label}: the linked Meta template is archived.`);
+          } else {
+            try {
+              await resolveMetaWhatsAppTemplate(template.meta_whatsapp);
+            } catch (error) {
+              const message =
+                error instanceof AppError ? error.message : 'Unable to verify the Meta template.';
+              templateIssues.push(`${label}: ${message}`);
+            }
+          }
         }
       }
 
@@ -320,6 +336,9 @@ async function buildAutomationPreview(campaign: Campaign, mockMode = false): Pro
     if (connectorIssues.length > 0) reasons.push(...connectorIssues);
     const destination = firstStep ? getDestination(lead, firstStep.channel) : '';
     if (firstStep && !destination) reasons.push(`Lead has no ${firstStep.channel} destination.`);
+    if (firstStepUsesMeta && (!lead.phone || lead.whatsapp_opt_in_phone !== lead.phone)) {
+      reasons.push('Lead has no WhatsApp opt-in for this phone number.');
+    }
 
     if (reasons.length > 0) {
       skippedLeads.push({ leadId: lead.id, businessName: lead.business_name, reasons });

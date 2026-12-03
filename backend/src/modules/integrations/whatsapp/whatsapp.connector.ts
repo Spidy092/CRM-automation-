@@ -56,6 +56,7 @@ export interface SendMessageInput {
   /** Optional template name (required for outbound session messages outside 24h window). */
   templateName?: string;
   templateLanguage?: string;
+  templateBusinessAccountId?: string;
   templateVariables?: string[];
   templateLeadParameters?: MetaLeadParameter[];
   templateHeaderImageUrl?: string;
@@ -117,7 +118,16 @@ export async function loadCredentials(
 export async function sendMessage(
   input: SendMessageInput,
 ): Promise<ConnectorResult<SendMessageOutput>> {
-  const creds = await loadCredentials();
+  const creds = await loadCredentials(undefined, Boolean(input.templateBusinessAccountId));
+  if (
+    input.templateBusinessAccountId &&
+    input.templateBusinessAccountId !== creds.businessAccountId
+  ) {
+    throw new AppError(
+      'This template belongs to a different WhatsApp account. Link it again.',
+      422,
+    );
+  }
   const url = `https://graph.facebook.com/${creds.apiVersion}/${creds.phoneNumberId}/messages`;
 
   const payload: Record<string, unknown> = {
@@ -321,8 +331,12 @@ export function isSupportedMetaTemplate(template: MetaTemplate, allowMedia = fal
 
 export async function listApprovedWhatsAppTemplates(
   name?: string,
+  credentials?: Awaited<ReturnType<typeof getWhatsAppTemplateCredentials>>,
 ): Promise<ApprovedWhatsAppTemplate[]> {
-  const templates = await readMetaWhatsAppCatalog(await getWhatsAppTemplateCredentials(), name);
+  const templates = await readMetaWhatsAppCatalog(
+    credentials ?? (await getWhatsAppTemplateCredentials()),
+    name,
+  );
   return templates
     .filter(
       (template) =>

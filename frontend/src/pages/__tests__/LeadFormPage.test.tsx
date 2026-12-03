@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/lib/test-utils';
 import { apiClient } from '@/api/client';
 import { Route, Routes } from 'react-router-dom';
@@ -281,4 +281,47 @@ describe('LeadFormPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Lead could not be updated');
     expect(screen.getByLabelText(/Contact Name/)).toHaveValue('Riley Updated');
   });
+  it.each([true, false])('applies WhatsApp consent only to its confirmed number (refresh changes phone: %s)', async (changesPhone) => {
+    const originalPhone = '+15550102030';
+    let refreshedPhone = originalPhone;
+    const lead = {
+      id: 'lead-1',
+      business_name: 'Existing School',
+      contact_name: 'Riley',
+      email: 'riley@example.com',
+      industry: 'Education',
+      location: 'Bengaluru',
+      source_platform: 'manual',
+      tags: [],
+      status: 'active',
+    };
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => ({
+      data: { success: true, data: url === '/leads/lead-1' ? { ...lead, phone: refreshedPhone } : [] },
+    }) as never);
+    vi.mocked(apiClient.put).mockClear();
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/leads/:id/edit" element={<LeadFormPage />} />
+        <Route path="/leads" element={<div>Leads</div>} />
+      </Routes>,
+      { initialEntries: ['/leads/lead-1/edit'] },
+    );
+    await waitFor(() => expect(screen.getByLabelText(/^Phone/)).toHaveValue(originalPhone));
+    const checkbox = screen.getByRole('checkbox', { name: /opted in to WhatsApp/ });
+    fireEvent.click(checkbox);
+
+    if (changesPhone) {
+      refreshedPhone = '+15550102031';
+      fireEvent.click(await screen.findByRole('button', { name: 'Pause Automation' }));
+      await waitFor(() => expect(screen.getByLabelText(/^Phone/)).toHaveValue(refreshedPhone));
+      expect(checkbox).not.toBeChecked();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Update Lead' }));
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith('/leads/lead-1', expect.objectContaining({
+      phone: refreshedPhone,
+      whatsapp_opted_in: changesPhone ? undefined : true,
+    })));
+  });
+
 });

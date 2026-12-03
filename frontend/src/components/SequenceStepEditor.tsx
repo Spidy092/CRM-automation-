@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useCreateTemplate, useTemplates } from '@/api/templates';
-import type { Sequence, SequenceStep } from '@/api/outreach';
+import { useCreateTemplate, useLinkMetaWhatsAppTemplate, useMissingTemplates, useTemplates } from '@/api/templates';
+import { useMetaWhatsAppTemplates, type Sequence, type SequenceStep } from '@/api/outreach';
+import { MetaHeaderImageField } from '@/components/templates/MetaHeaderImageField';
+import { metaLeadVariables, previewMetaBodyWithExamples } from '@/lib/metaTemplateVariables';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -57,15 +59,16 @@ export function stepsAreComplete(steps: SequenceStep[]): boolean {
  * immediately selectable here — no trip to the Templates page.
  */
 function InlineTemplateComposer({
+  createTemplate,
   channel,
   onCreated,
   onCancel,
 }: {
+  createTemplate: ReturnType<typeof useCreateTemplate>;
   channel: SequenceStep['channel'];
   onCreated: (templateId: string) => void;
   onCancel: () => void;
 }) {
-  const createTemplate = useCreateTemplate();
   const { showToast } = useToast();
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
@@ -142,6 +145,90 @@ function InlineTemplateComposer({
   );
 }
 
+function MetaTemplatePicker({ link, onCreated, onCancel }: {
+  link: ReturnType<typeof useLinkMetaWhatsAppTemplate>;
+  onCreated: (templateId: string) => void;
+  onCancel: () => void;
+}) {
+  const { data, isLoading, error, refetch } = useMetaWhatsAppTemplates(true);
+  const [choice, setChoice] = useState('');
+  const [imageId, setImageId] = useState('');
+  const selected = data?.find(({ name, language }) => `${name}:${language}` === choice);
+  const save = async (): Promise<void> => {
+    if (!selected) return;
+    try {
+      const linked = await link.mutateAsync({
+        name: selected.name,
+        language: selected.language,
+        ...(imageId && { headerImageFileId: imageId }),
+      });
+      onCreated(linked.id);
+    } catch {
+      // The mutation error is displayed beside the save action.
+    }
+  };
+  return (
+    <div className="space-y-3 rounded-md border border-emerald-200 bg-white p-3 text-sm">
+      {isLoading && <p>Loading approved Meta templates…</p>}
+      {error && (
+        <div role="alert">
+          <p>{getApiErrorMessage(error, 'Could not load approved Meta templates.')}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>Retry</Button>
+        </div>
+      )}
+      {data?.length === 0 && <p>No supported, approved Meta templates are available.</p>}
+      {Boolean(data?.length) && (
+        <label className="block space-y-1">
+          <span className="font-medium">Approved Meta template</span>
+          <select
+            className="block w-full rounded-md border border-input bg-white p-2"
+            value={choice}
+            disabled={link.isPending}
+            onChange={(event) => {
+              setChoice(event.target.value);
+              setImageId('');
+              link.reset();
+            }}
+          >
+            <option value="">Select a template</option>
+            {data?.map(({ name, language }) => (
+              <option key={`${name}:${language}`} value={`${name}:${language}`}>
+                {name} ({language})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {selected?.requiresHeaderImage && (
+        <MetaHeaderImageField value={imageId} disabled={link.isPending} onChange={setImageId} />
+      )}
+      {selected && (
+        <div className="rounded-md bg-slate-50 p-3">
+          <p className="mb-1 text-xs font-medium">Preview with sample lead details</p>
+          <p className="whitespace-pre-wrap">{previewMetaBodyWithExamples(selected.body)}</p>
+          {selected.bodyVariables?.length ? (
+            <p className="mt-2 text-xs text-slate-600">
+              Filled at send time from {selected.bodyVariables.map((name) => metaLeadVariables[name].label).join(', ')}.
+            </p>
+          ) : null}
+        </div>
+      )}
+      {link.error && <p role="alert">{getApiErrorMessage(link.error, 'Could not link the Meta template.')}</p>}
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={!selected || (selected.requiresHeaderImage && !imageId) || link.isPending}
+          onClick={() => void save()}
+        >
+          {link.isPending ? 'Linking…' : 'Use Meta template'}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={link.isPending} onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
 // ── Step editor ─────────────────────────────────────────────────────────────
 
 // Keep an empty draft editable so clearing a numeric value does not immediately
@@ -201,10 +288,20 @@ export function SequenceStepEditor({
   steps: SequenceStep[];
   onChange: (steps: SequenceStep[]) => void;
 }) {
-  const { data: templatesData } = useTemplates({ approval_status: 'approved' });
-  const templates = templatesData?.items ?? [];
+  const link = useLinkMetaWhatsAppTemplate();
+  const createTemplate = useCreateTemplate();
+  const { data: templatesData } = useTemplates({ approval_status: 'approved', limit: 100 });
+  const templateById = new Map((templatesData?.items ?? []).map((template) => [template.id, template]));
+  const missing = useMissingTemplates(steps.map((step) => step.templateId), templateById);
+  for (const { data } of missing) {
+    if (data && data.approval_status === 'approved' && !data.archived_at) {
+      templateById.set(data.id, data);
+    }
+  }
+  const templates = [...templateById.values()];
   // Index of the step whose inline "write a new message" composer is open, if any.
   const [composingFor, setComposingFor] = useState<number | null>(null);
+  const [pickingMetaFor, setPickingMetaFor] = useState<number | null>(null);
 
   const addStep = () => {
     const nextNumber = steps.length + 1;
@@ -220,6 +317,7 @@ export function SequenceStepEditor({
   };
 
   const removeStep = (index: number) => {
+    setPickingMetaFor(null);
     const updated = steps
       .filter((_, i) => i !== index)
       .map((s, i) => ({ ...s, stepNumber: i + 1 }));
@@ -227,6 +325,7 @@ export function SequenceStepEditor({
   };
 
   const moveUp = (index: number) => {
+    setPickingMetaFor(null);
     if (index === 0) return;
     const updated = [...steps];
     [updated[index - 1], updated[index]] = [updated[index], updated[index - 1]];
@@ -234,6 +333,7 @@ export function SequenceStepEditor({
   };
 
   const moveDown = (index: number) => {
+    setPickingMetaFor(null);
     if (index === steps.length - 1) return;
     const updated = [...steps];
     [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
@@ -251,13 +351,14 @@ export function SequenceStepEditor({
    * dropdown cannot display but the payload would still submit.
    */
   const updateChannel = (index: number, channel: SequenceStep['channel']) => {
+    setPickingMetaFor(null);
     const updated = steps.map((s, i) => (i === index ? { ...s, channel, templateId: null } : s));
     onChange(updated);
     setComposingFor(null);
   };
 
   return (
-    <div className="space-y-3">
+    <fieldset className="min-w-0 space-y-3" disabled={link.isPending || createTemplate.isPending}>
       {steps.map((step, i) => {
         const channelTemplates = templates.filter((template) => template.channel === step.channel);
         return (
@@ -336,8 +437,7 @@ export function SequenceStepEditor({
 
                 {channelTemplates.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    No {CHANNEL_LABELS[step.channel] ?? step.channel} messages saved yet — write the
-                    first one below.
+                    No saved {CHANNEL_LABELS[step.channel] ?? step.channel} messages.
                   </p>
                 ) : (
                   <div className="flex items-center gap-2">
@@ -351,7 +451,7 @@ export function SequenceStepEditor({
                       <option value="">Select a saved message</option>
                       {channelTemplates.map((template) => (
                         <option key={template.id} value={template.id}>
-                          {template.name}
+                          {template.name}{template.meta_whatsapp && template.attachments[0] ? ` · ${template.attachments[0].filename}` : ''}
                         </option>
                       ))}
                     </select>
@@ -360,6 +460,7 @@ export function SequenceStepEditor({
 
                 {composingFor === i ? (
                   <InlineTemplateComposer
+                    createTemplate={createTemplate}
                     channel={step.channel}
                     onCreated={(templateId) => {
                       updateStep(i, 'templateId', templateId);
@@ -370,7 +471,7 @@ export function SequenceStepEditor({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setComposingFor(i)}
+                    onClick={() => { setPickingMetaFor(null); setComposingFor(i); }}
                     className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-indigo-700 underline-offset-2 hover:underline"
                   >
                     <Pencil className="h-3 w-3" />
@@ -378,7 +479,30 @@ export function SequenceStepEditor({
                   </button>
                 )}
 
-                {!step.templateId && composingFor !== i && (
+                {step.channel === 'whatsapp' && (
+                  pickingMetaFor === i ? (
+                    <MetaTemplatePicker
+                      link={link}
+                      onCreated={(templateId) => {
+                        updateStep(i, 'templateId', templateId);
+                        setPickingMetaFor(null);
+                      }}
+                      onCancel={() => setPickingMetaFor(null)}
+                    />
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="ml-2"
+                      onClick={() => { link.reset(); setComposingFor(null); setPickingMetaFor(i); }}
+                    >
+                      Choose approved Meta template
+                    </Button>
+                  )
+                )}
+
+                {!step.templateId && composingFor !== i && pickingMetaFor !== i && (
                   <p className="flex items-center gap-1 text-xs text-amber-700">
                     <AlertTriangle className="h-3 w-3 shrink-0" />
                     This step needs a message before the sequence can be saved.
@@ -400,7 +524,7 @@ export function SequenceStepEditor({
         <Plus className="mr-1 h-3.5 w-3.5" />
         Add Step
       </Button>
-    </div>
+    </fieldset>
   );
 }
 

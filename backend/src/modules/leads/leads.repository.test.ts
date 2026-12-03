@@ -677,3 +677,18 @@ describe('bulk tag append', () => {
     expect(mockPoolQuery.mock.calls.at(-1)[0]).toContain('deleted_at IS NULL');
   });
 });
+
+it('clears WhatsApp opt-in for changed phone numbers in a bulk update', async () => {
+  mockPoolQuery.mockResolvedValue({ rowCount: 2 });
+  const ids = ['lead-1', 'lead-2'];
+  const phone = '+15550102031';
+
+  await expect(bulkUpdateLeads(ids, { phone })).resolves.toBe(2);
+
+  expect(mockPoolQuery).toHaveBeenCalledWith(
+    expect.stringContaining(
+      'phone = $1, whatsapp_opt_in_phone = CASE WHEN phone = $2 THEN whatsapp_opt_in_phone ELSE NULL END',
+    ),
+    [phone, phone, ids],
+  );
+});

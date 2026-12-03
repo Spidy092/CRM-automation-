@@ -49,6 +49,11 @@ jest.mock('../../shared/utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
+jest.mock('../outreach/meta-whatsapp-template', () => ({
+  resolveMetaWhatsAppTemplate: jest.fn(),
+}));
+import { resolveMetaWhatsAppTemplate } from '../outreach/meta-whatsapp-template';
+
 import { AppError } from '../../shared/middleware/errorHandler';
 import {
   findCampaigns,
@@ -339,6 +344,58 @@ describe('launch / pause / resume', () => {
   it('refuses to resume a non-paused campaign', async () => {
     (findCampaignById as jest.Mock).mockResolvedValue(baseCampaign);
     await expect(resumeCampaignById('camp-1', actor)).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe('Meta WhatsApp campaign preview', () => {
+  it('checks live approval of greetings and lists leads with current phone opt-in', async () => {
+    const selection = {
+      name: 'greetings',
+      language: 'en_US',
+      businessAccountId: '1562779188957617',
+    };
+    const lead = {
+      id: 'lead-1',
+      business_name: 'Green Valley School',
+      status: 'active',
+      phone: '+15550102030',
+      whatsapp_opt_in_phone: '+15550102030',
+      email: 'office@example.com',
+    };
+    (findCampaignById as jest.Mock).mockResolvedValue({ ...baseCampaign, sequence_id: 'seq-1' });
+    (findSequenceById as jest.Mock).mockResolvedValue({
+      steps: [{ stepNumber: 1, channel: 'whatsapp', templateId: 'tmpl-1', delayHours: 0 }],
+    });
+    (findTemplateById as jest.Mock).mockResolvedValue({
+      channel: 'whatsapp',
+      approval_status: 'approved',
+      meta_whatsapp: selection,
+    });
+    (findCampaignLeadRows as jest.Mock).mockResolvedValue([
+      lead,
+      { ...lead, id: 'lead-2', phone: '+15550102031' },
+    ]);
+    jest.mocked(resolveMetaWhatsAppTemplate).mockResolvedValue({
+      template: { name: 'greetings', language: 'en_US', body: 'Greetings to {{business_name}}.' },
+    });
+    const ready = await getCampaignAutomationPreview('camp-1');
+
+    expect(resolveMetaWhatsAppTemplate).toHaveBeenCalledWith(selection);
+    expect(ready.eligibleLeads.map(({ leadId }) => leadId)).toEqual(['lead-1']);
+    expect(ready.skippedLeads[0].reasons).toContain(
+      'Lead has no WhatsApp opt-in for this phone number.',
+    );
+
+    jest
+      .mocked(resolveMetaWhatsAppTemplate)
+      .mockRejectedValue(
+        new AppError('This Meta template is no longer approved or supported for sending.', 422),
+      );
+    const rejected = await getCampaignAutomationPreview('camp-1');
+    expect(rejected.eligibleLeads).toHaveLength(0);
+    expect(rejected.templateIssues).toContain(
+      'Step 1: This Meta template is no longer approved or supported for sending.',
+    );
   });
 });
 

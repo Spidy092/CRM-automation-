@@ -779,6 +779,17 @@ describe('bulkUpdateLeads', () => {
     }
   });
 
+  it.each([
+    { whatsapp_opted_in: false },
+    { whatsapp_opted_in: false, notes: 'Contact requested an opt-out' },
+    { whatsapp_opted_in: true },
+  ])('rejects WhatsApp consent in bulk patches %j', (patch) => {
+    const ids = ['11111111-1111-4111-8111-111111111111'];
+    expect(() => bulkUpdateSchema.parse({ ids, patch })).toThrow(
+      'Update WhatsApp opt-in on the individual lead.',
+    );
+  });
+
   it('updates leads in bulk and audits', async () => {
     (repoBulkUpdate as jest.Mock).mockResolvedValue(3);
     const actor = { id: 'admin-1', role: 'admin' as const };

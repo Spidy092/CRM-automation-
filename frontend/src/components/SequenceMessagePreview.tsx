@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Sequence, SequenceStep } from '@/api/outreach';
+import { useMissingTemplates } from '@/api/templates';
 import type { Template } from '@/types';
+import { previewMetaBodyWithExamples } from '@/lib/metaTemplateVariables';
 import { splitPortfolioButton } from '@/lib/templateVars';
 import { CHANNEL_COLORS, CHANNEL_ICONS, CHANNEL_LABELS } from '@/components/SequenceStepEditor';
 import {
@@ -58,6 +60,10 @@ export function SequenceMessagePreview({
   const [isOpen, setIsOpen] = useState(initiallyOpen);
   const steps = sequence.steps ?? [];
 
+  const missing = useMissingTemplates(steps.map((step) => step.templateId), templateById);
+  const allTemplates = new Map(templateById);
+  for (const { data } of missing) if (data) allTemplates.set(data.id, data);
+
   if (steps.length === 0) {
     return null;
   }
@@ -92,7 +98,7 @@ export function SequenceMessagePreview({
       {isOpen && (
         <div className="divide-y divide-slate-100 p-4 space-y-4 divide-y-0 dark:divide-slate-800">
           {steps.map((step) => {
-            const template = step.templateId ? templateById.get(step.templateId) : null;
+            const template = step.templateId ? allTemplates.get(step.templateId) : null;
             return (
               <StepPreviewCard
                 key={step.stepNumber}
@@ -120,6 +126,10 @@ function StepPreviewCard({
     ? template?.html_body || template?.body || ''
     : template?.body ?? '';
   const portfolio = splitPortfolioButton(previewBody);
+  const meta = template?.meta_whatsapp;
+  const header = meta?.headerImageFileId
+    ? template?.attachments?.find((file) => file.libraryFileId === meta.headerImageFileId)
+    : undefined;
   const hasSavedHtml = (template?.editor_mode === 'visual' || template?.editor_mode === 'html') && Boolean(template?.html_body);
   const hasLegacyHtml = /<\/?(?:html|head|body|div|p|br|hr|table|thead|tbody|tfoot|tr|td|th|span|strong|b|em|i|u|a|img|ul|ol|li|h[1-6]|blockquote|style|center|font|section|article|header|footer|main)(?=[\s/>])[^<>]*>/i.test(portfolio.text);
   const isHtmlEmail = step.channel === 'email' && (hasSavedHtml || hasLegacyHtml);
@@ -145,14 +155,14 @@ function StepPreviewCard({
           <div className="flex items-center gap-2">
             {template.approval_status === 'approved' ? (
               <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                <CheckCircle2 className="h-3 w-3" /> Approved
+                <CheckCircle2 className="h-3 w-3" /> {meta ? 'Meta template' : 'Approved'}
               </span>
             ) : (
               <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                 <AlertTriangle className="h-3 w-3" /> {template.approval_status}
               </span>
             )}
-            <Link
+            {!meta && <Link
               to={`/templates/${template.id}/edit`}
               target="_blank"
               rel="noopener noreferrer"
@@ -160,7 +170,7 @@ function StepPreviewCard({
               title="Edit this template in a new tab"
             >
               Edit <ExternalLink className="h-3 w-3" />
-            </Link>
+            </Link>}
           </div>
         )}
       </div>
@@ -194,7 +204,13 @@ function StepPreviewCard({
             <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Message Body:
             </div>
-            {isHtmlEmail ? (
+            {header && <img src={header.url} alt="WhatsApp header preview" className="mb-2 max-h-40 max-w-full rounded" />}
+            {meta ? (
+              <>
+                <p className="whitespace-pre-wrap">{previewMetaBodyWithExamples(template.body)}</p>
+                <p className="mt-2 text-xs text-slate-500">Preview uses sample lead details.</p>
+              </>
+            ) : isHtmlEmail ? (
               <>
                 <iframe
                   sandbox=""
@@ -219,7 +235,7 @@ function StepPreviewCard({
               </a>
             )}
           </div>
-          <div className="text-sm text-slate-700 dark:text-slate-300">
+          {!meta && <div className="text-sm text-slate-700 dark:text-slate-300">
             <p className="font-medium">Attachments</p>
             {template.attachments?.length ? (
               <ul className="mt-1 space-y-1">
@@ -238,7 +254,7 @@ function StepPreviewCard({
             >
               Edit message and add portfolio or images (opens in a new tab)
             </Link>
-          </div>
+          </div>}
         </div>
       )}
     </div>

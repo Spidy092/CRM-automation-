@@ -15,11 +15,13 @@ import {
   findTemplates,
   findTemplatesReferencingFile,
   insertTemplate,
+  insertLinkedMetaTemplate,
   removeTemplateAttachment as removeTemplateAttachmentRepo,
   setApprovalStatus,
   updateTemplate as updateTemplateRepo,
 } from './templates.repository';
 import {
+  LinkedMetaWhatsAppTemplate,
   TemplateActor,
   TemplateApprovalInput,
   TemplateAttachment,
@@ -29,6 +31,11 @@ import {
   TemplateResponse,
   TemplateRow,
 } from './templates.types';
+import { getWhatsAppTemplateCredentials } from '../integrations/whatsapp/whatsapp.connector';
+import {
+  resolveMetaWhatsAppTemplate,
+  type MetaWhatsAppTemplateSelection,
+} from '../outreach/meta-whatsapp-template';
 import { getFileRow } from '../files/files.service';
 import {
   checkEmailCompliance,
@@ -103,6 +110,7 @@ function toResponse(row: {
   html_body?: string | null;
   text_body?: string | null;
   preheader?: string | null;
+  meta_whatsapp?: LinkedMetaWhatsAppTemplate | null;
   archived_at?: string | null;
   created_by: string;
   created_at: string;
@@ -130,6 +138,7 @@ function toResponse(row: {
       ? emailHtmlToText(education.html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, ''))
       : (row.text_body ?? null),
     preheader: row.preheader ?? null,
+    ...(row.meta_whatsapp && { meta_whatsapp: row.meta_whatsapp }),
     archived_at: row.archived_at ?? null,
     created_by: row.created_by,
     created_at: row.created_at,
@@ -361,6 +370,61 @@ export async function createTemplate(
   return toResponse(row);
 }
 
+export async function linkMetaWhatsAppTemplate(
+  selection: MetaWhatsAppTemplateSelection,
+  actor: TemplateActor,
+): Promise<TemplateResponse> {
+  const { businessAccountId } = await getWhatsAppTemplateCredentials();
+  const { template } = await resolveMetaWhatsAppTemplate({ ...selection, businessAccountId });
+  const createLink = async (): Promise<TemplateRow> => {
+    const file = selection.headerImageFileId ? await getFileRow(selection.headerImageFileId) : null;
+    return insertLinkedMetaTemplate({
+      userId: actor.id,
+      body: template.body,
+      variables: template.bodyVariables ?? [],
+      selection: { ...selection, businessAccountId },
+      attachments: file
+        ? [
+            {
+              id: randomUUID(),
+              filename: file.filename,
+              mimeType: file.mime_type,
+              sizeBytes: file.size_bytes,
+              url: file.url,
+              storagePath: file.storage_path,
+              libraryFileId: file.id,
+            },
+          ]
+        : [],
+    });
+  };
+
+  const row = selection.headerImageFileId
+    ? await withAdvisoryLock(
+        advisoryLockKey('file-lifecycle', selection.headerImageFileId),
+        createLink,
+      )
+    : await createLink();
+  await writeAuditLog({
+    userId: actor.id,
+    action: 'template.meta_whatsapp_linked',
+    entityType: 'template',
+    entityId: row.id,
+    newValue: { name: selection.name, language: selection.language },
+    ipAddress: actor.ipAddress ?? null,
+  });
+  return toResponse(row);
+}
+
+function assertLocalTemplate(template: TemplateRow): void {
+  if (template.meta_whatsapp) {
+    throw new AppError(
+      'Manage Meta template content in Meta WhatsApp templates. To change the header image, link the template again in your sequence.',
+      422,
+    );
+  }
+}
+
 export async function updateTemplate(
   id: string,
   input: Partial<TemplateInput>,
@@ -368,6 +432,7 @@ export async function updateTemplate(
 ): Promise<TemplateResponse> {
   const before = await findTemplateById(id);
   if (!before) throw new AppError('Template not found', 404);
+  assertLocalTemplate(before);
 
   assertMayEditApproved(before, actor);
 
@@ -536,6 +601,7 @@ export async function duplicateTemplate(
 ): Promise<TemplateResponse> {
   const before = await findTemplateById(id);
   if (!before) throw new AppError('Template not found', 404);
+  assertLocalTemplate(before);
 
   const attachments: TemplateAttachment[] = [];
   const copiedPaths: string[] = [];
@@ -875,6 +941,7 @@ export async function addTemplateAttachment(
 ): Promise<TemplateResponse> {
   const before = await findTemplateById(id);
   if (!before) throw new AppError('Template not found', 404);
+  assertLocalTemplate(before);
 
   assertMayEditApproved(before, actor);
   if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
@@ -937,6 +1004,7 @@ export async function addTemplateAttachmentFromLibrary(
 ): Promise<TemplateResponse> {
   const before = await findTemplateById(id);
   if (!before) throw new AppError('Template not found', 404);
+  assertLocalTemplate(before);
 
   assertMayEditApproved(before, actor);
   if ((before.attachments ?? []).length >= MAX_ATTACHMENTS_PER_TEMPLATE) {
@@ -989,6 +1057,7 @@ export async function removeTemplateAttachment(
 ): Promise<TemplateResponse> {
   const before = await findTemplateById(id);
   if (!before) throw new AppError('Template not found', 404);
+  assertLocalTemplate(before);
 
   assertMayEditApproved(before, actor);
 

@@ -436,6 +436,7 @@ export interface CampaignLeadRow {
   id: string;
   business_name: string;
   phone: string;
+  whatsapp_opt_in_phone?: string | null;
   email: string;
   status: 'active' | 'paused' | 'won' | 'lost' | 'opted_out';
 }
@@ -444,7 +445,7 @@ export async function findEligibleTriggerLeadsForCampaign(
   campaignId: string,
 ): Promise<CampaignLeadRow[]> {
   const result = await pool.query<CampaignLeadRow>(
-    `SELECT l.id, l.business_name, l.phone, l.email, l.status
+    `SELECT l.id, l.business_name, l.phone, l.email, l.status, l.whatsapp_opt_in_phone
      FROM campaigns c
      JOIN leads l ON l.pipeline_stage_id = c.trigger_stage_id
      WHERE c.id = $1
@@ -477,7 +478,7 @@ export async function isCampaignLeadEnrolled(campaignId: string, leadId: string)
 
 export async function findCampaignLeadRows(campaignId: string): Promise<CampaignLeadRow[]> {
   const result = await pool.query<CampaignLeadRow>(
-    `SELECT l.id, l.business_name, l.phone, l.email, l.status
+    `SELECT l.id, l.business_name, l.phone, l.email, l.status, l.whatsapp_opt_in_phone
      FROM campaign_leads cl
      JOIN campaigns c ON c.id = cl.campaign_id
      JOIN leads l ON l.id = cl.lead_id

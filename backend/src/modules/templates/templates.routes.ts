@@ -20,6 +20,7 @@ import {
   previewTemplateHandler,
   testSendTemplateHandler,
   listManagedMetaTemplatesHandler,
+  linkMetaWhatsAppTemplateHandler,
   createManagedMetaTemplateHandler,
   updateManagedMetaTemplateHandler,
 } from './templates.controller';
@@ -40,6 +41,11 @@ router.post(
   authorize('admin', 'marketing'),
   metaWhatsAppHeaderUpload,
   wrap(createManagedMetaTemplateHandler),
+);
+router.post(
+  '/meta-whatsapp/link',
+  authorize('admin', 'marketing'),
+  wrap(linkMetaWhatsAppTemplateHandler),
 );
 router.put(
   '/meta-whatsapp/:id',

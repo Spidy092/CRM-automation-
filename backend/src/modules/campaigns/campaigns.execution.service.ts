@@ -169,6 +169,13 @@ export async function evaluateDispatchGate(input: {
         detail: 'Template is not approved.',
       };
     }
+    if (template.meta_whatsapp && (!lead.phone || lead.whatsapp_opt_in_phone !== lead.phone)) {
+      return {
+        eligible: false,
+        reason: 'lead_ineligible',
+        detail: 'Lead has no WhatsApp opt-in for this phone number.',
+      };
+    }
   }
 
   return { eligible: true, reason: null };
