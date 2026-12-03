@@ -33,6 +33,34 @@ beforeEach(() => {
   jest.mocked(uploadMetaWhatsAppHeaderSample).mockResolvedValue('sample-handle');
 });
 
+it('requires a sample for every lead variable and submits the named examples to Meta', async () => {
+  const { headerFormat: _headerFormat, ...base } = data;
+  const input = { ...base, body: 'Hello {{first_name}}, are you at {{business_name}} in {{location}}? We have {{contact_name}} and {{email}} on file.' };
+  expect(createMetaTemplateSchema.safeParse(input).success).toBe(false);
+  expect(createMetaTemplateSchema.safeParse({ ...input, body: 'Hello {{unknown_name}} team.' }).success).toBe(false);
+  expect(createMetaTemplateSchema.safeParse({ ...input, body: 'Hello {{first_name}}, {{first_name}} team.' }).success).toBe(false);
+  await createManagedMetaTemplate(createMetaTemplateSchema.parse({
+    ...input, variableExamples: {
+      first_name: 'Alex', business_name: 'Green Valley School', location: 'Bangalore',
+      contact_name: 'Alex Rao', email: 'office@example.com',
+    },
+  }));
+  expect(submitMetaWhatsAppTemplate).toHaveBeenCalledWith(credentials, expect.objectContaining({
+    parameter_format: 'NAMED',
+    components: expect.arrayContaining([{
+      type: 'BODY',
+      text: input.body,
+      example: { body_text_named_params: [
+        { param_name: 'first_name', example: 'Alex' },
+        { param_name: 'business_name', example: 'Green Valley School' },
+        { param_name: 'location', example: 'Bangalore' },
+        { param_name: 'contact_name', example: 'Alex Rao' },
+        { param_name: 'email', example: 'office@example.com' },
+      ] },
+    }]),
+  }));
+});
+
 it('uploads the PDF sample and submits the header and buttons for review', async () => {
   const buffer = Buffer.from('%PDF-example');
   await createManagedMetaTemplate(createMetaTemplateSchema.parse(data), {

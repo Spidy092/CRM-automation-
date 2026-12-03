@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { whatsAppTemplateButtons } from '../integrations/whatsapp/whatsapp-template-buttons';
+import {
+  META_LEAD_VARIABLES,
+  metaBodyVariables,
+} from '../integrations/whatsapp/whatsapp-template-variables';
 
 export const metaTemplateId = z.string().regex(/^\d{1,30}$/);
 export const metaMediaFormat = z.enum(['IMAGE', 'DOCUMENT', 'VIDEO']);
@@ -13,29 +17,52 @@ const fixedText = (max: number) =>
       message: 'Template variables are not supported in this editor.',
     });
 
-export const metaTemplateContentSchema = z
+const metaTemplateContent = z
   .object({
     header: fixedText(60).optional(),
     headerFormat: metaMediaFormat.optional(),
-    body: fixedText(1024).refine(Boolean, 'Enter the template body.'),
+    body: z
+      .string()
+      .trim()
+      .min(1, 'Enter the template body.')
+      .max(1024)
+      .refine(
+        (body) => metaBodyVariables(body) !== null,
+        'Use each supported lead variable once in the message body.',
+      ),
+    variableExamples: z.record(z.enum(META_LEAD_VARIABLES), fixedText(255)).optional(),
     footer: fixedText(60).optional(),
     buttons: whatsAppTemplateButtons.optional(),
   })
   .strict();
 
-export const createMetaTemplateSchema = metaTemplateContentSchema.extend({
-  name: z
-    .string()
-    .min(1)
-    .max(512)
-    .regex(/^[a-z0-9_]+$/),
-  language: z
-    .string()
-    .min(2)
-    .max(24)
-    .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
-  category: z.enum(['UTILITY', 'MARKETING']),
-});
+const hasVariableExamples = (input: z.infer<typeof metaTemplateContent>): boolean =>
+  metaBodyVariables(input.body)?.every((name) => !!input.variableExamples?.[name]) ?? true;
+const requiredExample = {
+  path: ['variableExamples'],
+  message: 'Enter a sample value for each variable for Meta review.',
+};
+
+export const metaTemplateContentSchema = metaTemplateContent.refine(
+  hasVariableExamples,
+  requiredExample,
+);
+
+export const createMetaTemplateSchema = metaTemplateContent
+  .extend({
+    name: z
+      .string()
+      .min(1)
+      .max(512)
+      .regex(/^[a-z0-9_]+$/),
+    language: z
+      .string()
+      .min(2)
+      .max(24)
+      .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
+    category: z.enum(['UTILITY', 'MARKETING']),
+  })
+  .refine(hasVariableExamples, requiredExample);
 
 const webhookId = z.union([
   metaTemplateId,

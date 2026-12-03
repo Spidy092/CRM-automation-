@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { getApiErrorMessage } from '@/lib/apiError';
+import { metaBodyVariables, metaLeadVariableNames, metaLeadVariables, previewMetaBody, type MetaLeadVariable } from '@/lib/metaTemplateVariables';
 
 const mediaFormats = {
   IMAGE: { label: 'Image', accept: 'image/jpeg,image/png', hint: 'JPEG or PNG, up to 5 MB.' },
@@ -40,6 +41,7 @@ interface ManagedTemplate {
 
 const queryKey = ['templates', 'meta-whatsapp'];
 const path = '/templates/meta-whatsapp';
+const businessNameToken = '{{business_name}}';
 const fixedText = (max: number) =>
   z.string().trim().max(max).refine((value) => !value.includes('{{'), 'Enter fixed text without variables.');
 const formSchema = z.object({
@@ -48,7 +50,9 @@ const formSchema = z.object({
   category: z.enum(['MARKETING', 'UTILITY']),
   header: fixedText(60),
   headerFormat: z.enum(['TEXT', 'IMAGE', 'DOCUMENT', 'VIDEO']),
-  body: fixedText(1024).refine(Boolean, 'Enter the template body.'),
+  body: z.string().trim().min(1, 'Enter the template body.').max(1024)
+    .refine((text) => metaBodyVariables(text) !== null, 'Use each supported lead variable once in the message body.'),
+  variableExamples: z.record(fixedText(255)),
   footer: fixedText(60),
   buttons: z.array(z.object({
     type: z.enum(['URL', 'PHONE_NUMBER', 'QUICK_REPLY']),
@@ -164,8 +168,13 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
 }) {
   const queryClient = useQueryClient();
   const [sample, setSample] = useState<File | null>(null);
-  const { register, control, watch, handleSubmit, formState: { errors } } = useForm<FormValues>({
-    resolver: zodResolver(template ? formSchema.extend({ name: z.string(), language: z.string() }) : formSchema),
+  const bodyInput = useRef<HTMLTextAreaElement | null>(null);
+  const schema = template ? formSchema.extend({ name: z.string(), language: z.string() }) : formSchema;
+  const { register, control, watch, setValue, handleSubmit, formState: { errors } } = useForm<FormValues>({
+    resolver: zodResolver(schema.refine(
+      (input) => metaBodyVariables(input.body)?.every((name) => !!input.variableExamples[name]) ?? true,
+      { path: ['variableExamples'], message: 'Enter a sample value for each variable for Meta review.' },
+    )),
     defaultValues: {
       name: template?.name ?? '',
       language: template?.language ?? 'en_US',
@@ -173,6 +182,7 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
       header: template?.header ?? '',
       headerFormat: template?.headerFormat ?? 'TEXT',
       body: template?.body ?? '',
+      variableExamples: {},
       footer: template?.footer ?? '',
       buttons: template?.buttons?.map((button) => ({
         type: button.type,
@@ -184,16 +194,38 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
   const buttonFields = useFieldArray({ control, name: 'buttons' });
   const buttons = watch('buttons');
   const headerFormat = watch('headerFormat');
+  const body = watch('body');
+  const bodyVariables = metaBodyVariables(body) ?? [];
+  const variableExamples = watch('variableExamples');
+  const { ref: bodyRef, ...bodyField } = register('body');
+  const insertVariable = (name: MetaLeadVariable) => {
+    const input = bodyInput.current;
+    if (!input) return;
+    const token = `{{${name}}}`;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const updated = body.slice(0, start) + token + body.slice(end);
+    if (updated.length > 1024) return;
+    setValue('body', updated, { shouldDirty: true, shouldValidate: true });
+    requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(start + token.length, start + token.length);
+    });
+  };
   const media = headerFormat === 'TEXT' ? null : mediaFormats[headerFormat];
   const submit = useMutation({
-    mutationFn: async ({ name, language, category, headerFormat, buttons, ...content }: FormValues): Promise<void> => {
+    mutationFn: async ({ name, language, category, headerFormat, buttons, variableExamples, ...content }: FormValues): Promise<void> => {
       const actionButtons = buttons.map(({ type, text, target }): TemplateButton => {
         if (type === 'URL') return { type, text, url: target };
         if (type === 'PHONE_NUMBER') return { type, text, phone_number: target };
         return { type, text };
       });
+      const variables = metaBodyVariables(content.body) ?? [];
       const payload = {
         ...content,
+        ...(variables.length ? {
+          variableExamples: Object.fromEntries(variables.map((name) => [name, variableExamples[name]])),
+        } : {}),
         ...(buttons.length ? { buttons: actionButtons } : {}),
         ...(headerFormat !== 'TEXT' ? { header: '', headerFormat } : {}),
         ...(!template ? { name, language, category } : {}),
@@ -255,7 +287,41 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
       ) : (
         <label className="block space-y-1 text-sm">Header (optional)<Input {...register('header')} maxLength={60} /></label>
       )}
-      <label className="block space-y-1 text-sm">Message body<Textarea {...register('body')} rows={5} maxLength={1024} /></label>
+      <label className="block space-y-1 text-sm">Message body
+        <Textarea {...bodyField} ref={(element) => { bodyRef(element); bodyInput.current = element; }} rows={5} maxLength={1024} />
+      </label>
+      <div className="flex flex-wrap gap-2" aria-label="Insert a lead variable">
+        {metaLeadVariableNames.map((name) => (
+          <Button key={name} type="button" variant="outline" size="sm"
+            disabled={body.includes(`{{${name}}}`)} onClick={() => insertVariable(name)}>
+            Insert {metaLeadVariables[name].label}
+          </Button>
+        ))}
+      </div>
+      {body.includes('[your institution]') && !body.includes(businessNameToken) && (
+        <Button type="button" variant="outline" size="sm" onClick={() => {
+          setValue('body', body.replace('[your institution]', businessNameToken), { shouldDirty: true, shouldValidate: true });
+        }}>Use lead’s Business Name</Button>
+      )}
+      {bodyVariables.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs text-slate-600">Enter fictional sample values for Meta review. Quick Response uses the selected lead’s saved details.</p>
+          {bodyVariables.map((name) => (
+            <label key={name} className="block space-y-1 text-sm">
+              Sample {metaLeadVariables[name].label}
+              <Input {...register(`variableExamples.${name}`)} placeholder={metaLeadVariables[name].example} maxLength={255} />
+              {errors.variableExamples?.[name]?.message && (
+                <span role="alert" className="text-sm text-red-700">{errors.variableExamples[name].message}</span>
+              )}
+            </label>
+          ))}
+          {bodyVariables.some((name) => variableExamples[name]?.trim()) && (
+            <div aria-label="Sample message preview" className="whitespace-pre-wrap rounded-md border bg-white p-3 text-sm">
+              {previewMetaBody(body, variableExamples)}
+            </div>
+          )}
+        </div>
+      )}
       <label className="block space-y-1 text-sm">Footer (optional)<Input {...register('footer')} maxLength={60} /></label>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Buttons (optional)</legend>
@@ -295,7 +361,7 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
         )}
       </fieldset>
       <p className="text-xs text-slate-600">Meta reviews every submission.</p>
-      {Object.entries(errors).map(([field, error]) => (
+      {Object.entries(errors).map(([field, error]) => typeof error.message === 'string' && (
         <p key={field} role="alert" className="text-sm text-red-700">{error.message}</p>
       ))}
       {submit.error && <p role="alert" className="text-sm text-red-700">

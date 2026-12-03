@@ -7,6 +7,7 @@ import { useFiles } from '@/api/files';
 import { useMetaWhatsAppTemplates, useQuickSend } from '@/api/outreach';
 import type { MetaWhatsAppTemplate, QuickSendInput } from '@/api/outreach';
 import { getApiErrorMessage } from '@/lib/apiError';
+import { metaLeadVariables, previewMetaBody } from '@/lib/metaTemplateVariables';
 import type { Lead, MessageChannel, Template } from '@/types';
 import { Mail, MessageSquare, Smartphone, Search, X, ArrowLeft } from 'lucide-react';
 
@@ -288,6 +289,7 @@ export function QuickResponseModal({ lead, onClose }: Props) {
               {composeMode === 'meta' ? (
                 <MetaWhatsAppComposer
                   destination={activeChannel?.destination(lead) ?? ''}
+                  lead={lead}
                   sending={quickSend.isPending}
                   onSend={({ name, language }, headerImageFileId) =>
                     void doSend({
@@ -357,8 +359,9 @@ export function QuickResponseModal({ lead, onClose }: Props) {
   );
 }
 
-function MetaWhatsAppComposer({ destination, sending, onSend }: {
+function MetaWhatsAppComposer({ destination, lead, sending, onSend }: {
   destination: string;
+  lead: Lead;
   sending: boolean;
   onSend: (template: MetaWhatsAppTemplate, headerImageFileId?: string) => void;
 }) {
@@ -367,6 +370,15 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
   const [consented, setConsented] = useState(false);
   const [headerImageFileId, setHeaderImageFileId] = useState('');
   const selected = data?.find(({ name, language }) => `${name}:${language}` === selection);
+  const normalize = (value: string | null | undefined) => value?.replace(/\s+/g, ' ').trim() ?? '';
+  const values = {
+    business_name: normalize(lead.business_name),
+    email: normalize(lead.email),
+    first_name: normalize(lead.contact_name?.trim().split(/\s+/)[0]),
+    contact_name: normalize(lead.contact_name),
+    location: normalize(lead.location),
+  };
+  const missing = (selected?.bodyVariables ?? []).filter((name) => !values[name]);
 
   return (
     <div className="flex flex-1 flex-col gap-3 overflow-y-auto text-sm">
@@ -404,7 +416,12 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
           </label>
           {selected && (
             <>
-              <p className="whitespace-pre-wrap rounded-md bg-slate-50 p-3">{selected.body}</p>
+              <p className="whitespace-pre-wrap rounded-md bg-slate-50 p-3">
+                {previewMetaBody(selected.body, values)}
+              </p>
+              {missing.length > 0 && (
+                <p role="alert">Complete these lead fields before sending: {missing.map((name) => metaLeadVariables[name].label).join(', ')}.</p>
+              )}
               {selected.requiresHeaderImage && (
                 <MetaHeaderImageField
                   value={headerImageFileId}
@@ -424,7 +441,7 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
               <div>
                 <Button
                   type="button"
-                  disabled={!consented || sending || (selected.requiresHeaderImage && !headerImageFileId)}
+                  disabled={!consented || sending || missing.length > 0 || (selected.requiresHeaderImage && !headerImageFileId)}
                   onClick={() => onSend(selected, headerImageFileId || undefined)}
                 >
                   {sending ? 'Sending…' : 'Send Meta template'}

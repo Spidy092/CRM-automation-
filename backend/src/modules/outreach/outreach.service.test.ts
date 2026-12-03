@@ -526,9 +526,13 @@ describe('sendQuickMessage', () => {
   });
 
   it('requires a library image for an approved image-header template before dispatch', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, assigned_to: 'u1' });
+    const lead = { ...baseLead, assigned_to: 'u1', business_name: 'Green Valley School',
+      contact_name: 'Alex  Rao', email: 'office@example.com', location: 'Bangalore' };
+    (findLeadById as jest.Mock).mockResolvedValue(lead);
     jest.mocked(listApprovedWhatsAppTemplates).mockResolvedValue([
-      { name: 'greetings', language: 'en_US', body: 'Hello', requiresHeaderImage: true },
+      { name: 'greetings', language: 'en_US',
+        body: 'Hello {{first_name}}, we have {{contact_name}} at {{business_name}}, {{location}}, and {{email}} on file.',
+        requiresHeaderImage: true, bodyVariables: ['first_name', 'contact_name', 'business_name', 'location', 'email'] },
     ]);
     const metaTemplate = { name: 'greetings', language: 'en_US', recipientHasOptedIn: true as const };
     await expect(sendQuickMessage('lead1', { channel: 'whatsapp', metaTemplate }, actor))
@@ -537,13 +541,24 @@ describe('sendQuickMessage', () => {
     const headerImageFileId = '9ccd38ad-c0f6-43db-bf93-24e3a52ddcea';
     const headerImageUrl = 'https://crm.example.com/uploads/files/logo.png';
     (getFile as jest.Mock).mockResolvedValue({ mime_type: 'image/png', size_bytes: 900, url: headerImageUrl });
+    (findLeadById as jest.Mock).mockResolvedValueOnce({ ...lead, email: null });
+    await expect(sendQuickMessage('lead1', { channel: 'whatsapp', metaTemplate: { ...metaTemplate, headerImageFileId } }, actor))
+      .rejects.toThrow('Add the missing lead value for {{email}}');
+    expect(dispatchOutbound).not.toHaveBeenCalled();
     (insertOutreachLog as jest.Mock).mockResolvedValue(baseLog);
     (updateOutreachLogStatus as jest.Mock).mockResolvedValue({ ...baseLog, status: 'sent' });
     (dispatchOutbound as jest.Mock).mockResolvedValue({ ok: true, externalId: 'msg-1', latencyMs: 1 });
     await sendQuickMessage('lead1', { channel: 'whatsapp', metaTemplate: { ...metaTemplate, headerImageFileId } }, actor);
     expect(getFile).toHaveBeenCalledWith(headerImageFileId);
     expect(dispatchOutbound).toHaveBeenCalledWith(expect.objectContaining({
-      metaTemplate: { name: 'greetings', language: 'en_US', headerImageUrl },
+      body: 'Hello Alex, we have Alex Rao at Green Valley School, Bangalore, and office@example.com on file.',
+      metaTemplate: { name: 'greetings', language: 'en_US', headerImageUrl, leadParameters: [
+        { name: 'first_name', text: 'Alex' },
+        { name: 'contact_name', text: 'Alex Rao' },
+        { name: 'business_name', text: 'Green Valley School' },
+        { name: 'location', text: 'Bangalore' },
+        { name: 'email', text: 'office@example.com' },
+      ] },
     }));
   });
 

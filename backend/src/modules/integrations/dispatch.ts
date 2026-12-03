@@ -18,6 +18,7 @@ import { logger } from '../../shared/utils/logger';
 import { decryptJson } from '../../shared/utils/encryption';
 import { findByName, findCredentialsById } from './integrations.repository';
 import * as whatsapp from './whatsapp/whatsapp.connector';
+import type { MetaLeadParameter } from './whatsapp/whatsapp-template-variables';
 import * as openwa from './openwa/openwa.connector';
 import * as twilio from './twilio/twilio.connector';
 import * as sendgrid from './sendgrid/sendgrid.connector';
@@ -55,7 +56,12 @@ export interface DispatchInput {
    *  WhatsApp media). Not supported for SMS (MMS) or the OpenWA fallback path
    *  — see the 'whatsapp' case below for why. */
   attachments?: DispatchAttachment[];
-  metaTemplate?: { name: string; language: string; headerImageUrl?: string };
+  metaTemplate?: {
+    name: string;
+    language: string;
+    headerImageUrl?: string;
+    leadParameters?: MetaLeadParameter[];
+  };
 }
 
 export interface DispatchOutcome {
@@ -143,6 +149,9 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
             templateLanguage: input.metaTemplate.language,
             ...(input.metaTemplate.headerImageUrl && {
               templateHeaderImageUrl: input.metaTemplate.headerImageUrl,
+            }),
+            ...(input.metaTemplate.leadParameters && {
+              templateLeadParameters: input.metaTemplate.leadParameters,
             }),
           }),
           media: firstAttachment

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { whatsAppTemplateButtons } from '../integrations/whatsapp/whatsapp-template-buttons';
+import { metaBodyVariables } from '../integrations/whatsapp/whatsapp-template-variables';
 import {
   getWhatsAppTemplateCredentials,
-  isFixedTextMetaTemplate,
+  isSupportedMetaTemplate,
   readMetaWhatsAppCatalog,
   submitMetaWhatsAppTemplate,
   uploadMetaWhatsAppHeaderSample,
@@ -49,7 +50,7 @@ const headerFiles = {
 
 async function componentsFor(
   creds: Awaited<ReturnType<typeof getWhatsAppTemplateCredentials>>,
-  { header, headerFormat, body, footer, buttons }: MetaTemplateContent,
+  { header, headerFormat, body, variableExamples, footer, buttons }: MetaTemplateContent,
   file?: Express.Multer.File,
 ) {
   let mediaHeader: object[] = [];
@@ -75,10 +76,20 @@ async function componentsFor(
   } else if (file) {
     throw new AppError('Select a media header format to attach a sample.', 422);
   }
+  const parameters = (metaBodyVariables(body) ?? []).map((name) => ({
+    param_name: name,
+    example: variableExamples?.[name],
+  }));
   return [
     ...mediaHeader,
     ...(header ? [{ type: 'HEADER', format: 'TEXT', text: header }] : []),
-    { type: 'BODY', text: body },
+    {
+      type: 'BODY',
+      text: body,
+      ...(parameters.length && {
+        example: { body_text_named_params: parameters },
+      }),
+    },
     ...(footer ? [{ type: 'FOOTER', text: footer }] : []),
     ...(buttons?.length ? [{ type: 'BUTTONS', buttons }] : []),
   ];
@@ -125,7 +136,7 @@ export async function listManagedMetaTemplates(): Promise<
         language: template.language,
         category: template.category ?? null,
         status: template.status,
-        editable: isFixedTextMetaTemplate(template, true) && template.category !== 'AUTHENTICATION',
+        editable: isSupportedMetaTemplate(template, true) && template.category !== 'AUTHENTICATION',
         header: text('HEADER'),
         headerFormat: headerFormat.success ? headerFormat.data : null,
         body: text('BODY'),
@@ -150,6 +161,7 @@ export async function createManagedMetaTemplate(
     name,
     language,
     category,
+    ...(metaBodyVariables(content.body)?.length && { parameter_format: 'NAMED' }),
     components: await componentsFor(creds, content, file),
   });
 }
@@ -163,11 +175,18 @@ export async function updateManagedMetaTemplate(
   const catalog = await readMetaWhatsAppCatalog(creds);
   const template = catalog.find((entry) => entry.id === id);
   if (!template) throw new AppError('Template not found in the configured Meta account.', 404);
-  if (template.category === 'AUTHENTICATION' || !isFixedTextMetaTemplate(template, true)) {
+  if (template.category === 'AUTHENTICATION' || !isSupportedMetaTemplate(template, true)) {
     throw new AppError('This template has components that the CRM editor does not support.', 422);
   }
   const components = await componentsFor(creds, content, file);
-  return submitMetaWhatsAppTemplate(creds, { components }, id);
+  return submitMetaWhatsAppTemplate(
+    creds,
+    {
+      components,
+      ...(metaBodyVariables(content.body)?.length && { parameter_format: 'NAMED' }),
+    },
+    id,
+  );
 }
 
 export async function recordMetaTemplateReviews(body: unknown): Promise<void> {
