@@ -253,7 +253,13 @@ describe('whatsapp sendMessage', () => {
     mockLoggedFetch.mockResolvedValue({ ok: true, status: 200 });
     const link = 'https://crm.example.com/uploads/files/logo.png';
     await sendMessage({ leadId: 'l1', to: '+12025550000', body: 'Hello', templateName: 'greetings',
-      templateLanguage: 'en_US', templateHeaderImageUrl: link, templateBusinessName: 'Green Valley School' });
+      templateLanguage: 'en_US', templateHeaderImageUrl: link, templateLeadParameters: [
+        { name: 'business_name', text: 'Green Valley School' },
+        { name: 'first_name', text: 'Alex' },
+        { name: 'contact_name', text: 'Alex Rao' },
+        { name: 'email', text: 'office@example.com' },
+        { name: 'location', text: 'Bangalore' },
+      ] });
     const [, init] = mockLoggedFetch.mock.calls[0];
     expect(JSON.parse(init.body as string)).toMatchObject({
       type: 'template',
@@ -262,7 +268,13 @@ describe('whatsapp sendMessage', () => {
         language: { code: 'en_US' },
         components: [
           { type: 'header', parameters: [{ type: 'image', image: { link } }] },
-          { type: 'body', parameters: [{ type: 'text', parameter_name: 'business_name', text: 'Green Valley School' }] },
+          { type: 'body', parameters: [
+            { type: 'text', parameter_name: 'business_name', text: 'Green Valley School' },
+            { type: 'text', parameter_name: 'first_name', text: 'Alex' },
+            { type: 'text', parameter_name: 'contact_name', text: 'Alex Rao' },
+            { type: 'text', parameter_name: 'email', text: 'office@example.com' },
+            { type: 'text', parameter_name: 'location', text: 'Bangalore' },
+          ] },
         ],
       },
     });
@@ -300,7 +312,7 @@ describe('approved Meta templates', () => {
 
     await expect(listApprovedWhatsAppTemplates()).resolves.toEqual([
       { name: 'hello_world', language: 'en_US', body: 'Hello from Meta' },
-      { name: 'greetings', language: 'en_US', body: 'We are reaching out to {{business_name}} today.', requiresHeaderImage: true, requiresBusinessName: true },
+      { name: 'greetings', language: 'en_US', body: 'We are reaching out to {{business_name}} today.', requiresHeaderImage: true, bodyVariables: ['business_name'] },
     ]);
     expect(String(mockLoggedFetch.mock.calls[1][0])).toMatch(/^https:\/\/graph\.facebook\.com\/v20\.0\/98765\/message_templates\?/);
     expect(String(mockLoggedFetch.mock.calls[1][0])).toContain('after=page-two');

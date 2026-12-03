@@ -84,7 +84,7 @@ it('submits a media sample and the selected call-to-action and quick-reply butto
   });
 });
 
-it('replaces the institution placeholder and requires a Meta sample before resubmitting', async () => {
+it('inserts lead variables and requires a Meta sample for each before resubmitting', async () => {
   vi.clearAllMocks();
   vi.mocked(apiClient.get).mockResolvedValue({ data: { data: [{
     id: '12345',
@@ -102,15 +102,29 @@ it('replaces the institution placeholder and requires a Meta sample before resub
   await userEvent.click(await screen.findByRole('button', { name: 'Edit greetings' }));
   await userEvent.click(screen.getByRole('button', { name: /use lead’s business name/i }));
   expect(screen.getByLabelText('Message body')).toHaveValue('We are reaching out to {{business_name}} with some ideas.');
+  const body = screen.getByLabelText('Message body') as HTMLTextAreaElement;
+  const draft = 'Hello {{first_name}}, is {{contact_name}} at {{business_name}} in  still using {{email}}?';
+  fireEvent.change(body, { target: { value: draft } });
+  const locationOffset = draft.indexOf(' still');
+  body.setSelectionRange(locationOffset, locationOffset);
+  await userEvent.click(screen.getByRole('button', { name: 'Insert Location' }));
+  const expectedBody = 'Hello {{first_name}}, is {{contact_name}} at {{business_name}} in {{location}} still using {{email}}?';
+  expect(body).toHaveValue(expectedBody);
   await userEvent.click(screen.getByRole('button', { name: 'Submit to Meta' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a sample institution name for Meta review.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a sample value for each variable for Meta review.');
   expect(apiClient.put).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Sample institution name for Meta review'), { target: { value: 'Green Valley School' } });
-  expect(screen.getByLabelText('Sample message preview')).toHaveTextContent('We are reaching out to Green Valley School with some ideas.');
+  for (const [label, value] of Object.entries({
+    'First Name': 'Alex', 'Contact Name': 'Alex Rao', 'Business Name': 'Green Valley School',
+    Location: 'Bangalore', Email: 'office@example.com',
+  })) fireEvent.change(screen.getByLabelText(`Sample ${label}`), { target: { value } });
+  expect(screen.getByLabelText('Sample message preview')).toHaveTextContent('Hello Alex, is Alex Rao at Green Valley School in Bangalore still using office@example.com?');
   await userEvent.click(screen.getByRole('button', { name: 'Submit to Meta' }));
   await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith('/templates/meta-whatsapp/12345', {
-    body: 'We are reaching out to {{business_name}} with some ideas.',
-    businessNameExample: 'Green Valley School',
+    body: expectedBody,
+    variableExamples: {
+      first_name: 'Alex', contact_name: 'Alex Rao', business_name: 'Green Valley School',
+      location: 'Bangalore', email: 'office@example.com',
+    },
     header: '',
     footer: '',
   }));

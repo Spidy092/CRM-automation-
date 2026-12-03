@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { whatsAppTemplateButtons } from '../integrations/whatsapp/whatsapp-template-buttons';
-import {
-  META_BUSINESS_NAME,
-  META_BUSINESS_NAME_TOKEN,
-} from '../integrations/whatsapp/whatsapp-template-variables';
+import { metaBodyVariables } from '../integrations/whatsapp/whatsapp-template-variables';
 import {
   getWhatsAppTemplateCredentials,
   isSupportedMetaTemplate,
@@ -53,7 +50,7 @@ const headerFiles = {
 
 async function componentsFor(
   creds: Awaited<ReturnType<typeof getWhatsAppTemplateCredentials>>,
-  { header, headerFormat, body, businessNameExample, footer, buttons }: MetaTemplateContent,
+  { header, headerFormat, body, variableExamples, footer, buttons }: MetaTemplateContent,
   file?: Express.Multer.File,
 ) {
   let mediaHeader: object[] = [];
@@ -79,18 +76,18 @@ async function componentsFor(
   } else if (file) {
     throw new AppError('Select a media header format to attach a sample.', 422);
   }
+  const parameters = (metaBodyVariables(body) ?? []).map((name) => ({
+    param_name: name,
+    example: variableExamples?.[name],
+  }));
   return [
     ...mediaHeader,
     ...(header ? [{ type: 'HEADER', format: 'TEXT', text: header }] : []),
     {
       type: 'BODY',
       text: body,
-      ...(body.includes(META_BUSINESS_NAME_TOKEN) && {
-        example: {
-          body_text_named_params: [
-            { param_name: META_BUSINESS_NAME, example: businessNameExample },
-          ],
-        },
+      ...(parameters.length && {
+        example: { body_text_named_params: parameters },
       }),
     },
     ...(footer ? [{ type: 'FOOTER', text: footer }] : []),
@@ -164,7 +161,7 @@ export async function createManagedMetaTemplate(
     name,
     language,
     category,
-    ...(content.body.includes(META_BUSINESS_NAME_TOKEN) && { parameter_format: 'NAMED' }),
+    ...(metaBodyVariables(content.body)?.length && { parameter_format: 'NAMED' }),
     components: await componentsFor(creds, content, file),
   });
 }
@@ -186,7 +183,7 @@ export async function updateManagedMetaTemplate(
     creds,
     {
       components,
-      ...(content.body.includes(META_BUSINESS_NAME_TOKEN) && { parameter_format: 'NAMED' }),
+      ...(metaBodyVariables(content.body)?.length && { parameter_format: 'NAMED' }),
     },
     id,
   );

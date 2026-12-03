@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { whatsAppTemplateButtons } from '../integrations/whatsapp/whatsapp-template-buttons';
 import {
-  META_BUSINESS_NAME_TOKEN,
-  supportsMetaTemplateBody,
+  META_LEAD_VARIABLES,
+  metaBodyVariables,
 } from '../integrations/whatsapp/whatsapp-template-variables';
 
 export const metaTemplateId = z.string().regex(/^\d{1,30}$/);
@@ -26,22 +26,25 @@ const metaTemplateContent = z
       .trim()
       .min(1, 'Enter the template body.')
       .max(1024)
-      .refine(supportsMetaTemplateBody, 'Use {{business_name}} once in the message body.'),
-    businessNameExample: fixedText(255).optional(),
+      .refine(
+        (body) => metaBodyVariables(body) !== null,
+        'Use each supported lead variable once in the message body.',
+      ),
+    variableExamples: z.record(z.enum(META_LEAD_VARIABLES), fixedText(255)).optional(),
     footer: fixedText(60).optional(),
     buttons: whatsAppTemplateButtons.optional(),
   })
   .strict();
 
-const hasBusinessNameExample = (input: z.infer<typeof metaTemplateContent>): boolean =>
-  !input.body.includes(META_BUSINESS_NAME_TOKEN) || !!input.businessNameExample;
+const hasVariableExamples = (input: z.infer<typeof metaTemplateContent>): boolean =>
+  metaBodyVariables(input.body)?.every((name) => !!input.variableExamples?.[name]) ?? true;
 const requiredExample = {
-  path: ['businessNameExample'],
-  message: 'Enter a sample institution name for Meta review.',
+  path: ['variableExamples'],
+  message: 'Enter a sample value for each variable for Meta review.',
 };
 
 export const metaTemplateContentSchema = metaTemplateContent.refine(
-  hasBusinessNameExample,
+  hasVariableExamples,
   requiredExample,
 );
 
@@ -59,7 +62,7 @@ export const createMetaTemplateSchema = metaTemplateContent
       .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
     category: z.enum(['UTILITY', 'MARKETING']),
   })
-  .refine(hasBusinessNameExample, requiredExample);
+  .refine(hasVariableExamples, requiredExample);
 
 const webhookId = z.union([
   metaTemplateId,
