@@ -10,6 +10,7 @@
 import { AppError } from '../../shared/middleware/errorHandler';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { decodeCursor, encodeCursor } from '../../shared/utils/pagination';
+import { getQueuedOutreachSummary } from '../../workers/outreach.queue-summary';
 import {
   countExecutionsByState,
   countAttentionItems,
@@ -659,8 +660,8 @@ export async function resumeCampaignEnrollment(
 }
 
 /**
- * Bulk operational summary for the campaign list — one bounded query keyed
- * by the requested ids. Unknown ids are omitted, never error.
+ * Bulk operational summary for the campaign list, including pending outreach
+ * jobs from both schedulers.
  */
 export async function getCampaignsSummary(
   campaignIds: string[],
@@ -669,6 +670,8 @@ export async function getCampaignsSummary(
   Array<{
     campaignId: string;
     scheduled: number;
+    queued: number | null;
+    nextDelayedAt: string | null;
     failed: number;
     uncertain: number;
     nextDueAt: string | null;
@@ -676,10 +679,15 @@ export async function getCampaignsSummary(
 > {
   const ids = [...new Set(campaignIds)].slice(0, 100);
   if (ids.length === 0) return [];
-  const rows = await summarizeCampaigns(ids).catch(() => []);
+  const [rows, queue] = await Promise.all([
+    summarizeCampaigns(ids).catch(() => []),
+    getQueuedOutreachSummary(),
+  ]);
   return rows.map((row) => ({
     campaignId: row.campaign_id,
     scheduled: parseInt(row.scheduled ?? '0', 10),
+    queued: queue === null ? null : (queue.get(row.campaign_id)?.count ?? 0),
+    nextDelayedAt: queue?.get(row.campaign_id)?.nextDelayedAt ?? null,
     failed: parseInt(row.failed ?? '0', 10),
     uncertain: parseInt(row.uncertain ?? '0', 10),
     nextDueAt: row.next_due_at,

@@ -2,6 +2,9 @@
  * Campaign operations service — read-model and enrollment-control coverage.
  */
 jest.mock('../../shared/utils/audit', () => ({ writeAuditLog: jest.fn() }));
+jest.mock('../../workers/outreach.queue-summary', () => ({
+  getQueuedOutreachSummary: jest.fn(),
+}));
 jest.mock('../../shared/utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
@@ -37,6 +40,7 @@ jest.mock('../leads/leads.service', () => ({
 }));
 
 import { findCampaignById, countSentTodayForCampaign, getCampaignStats } from './campaigns.repository';
+import { getQueuedOutreachSummary } from '../../workers/outreach.queue-summary';
 import {
   countAttentionItems,
   countExecutionsByState,
@@ -386,14 +390,30 @@ describe('pause / resume enrollment', () => {
 });
 
 describe('getCampaignsSummary', () => {
-  it('returns one row per campaign from a single query', async () => {
+  it('reports outstanding queue jobs even when there are no durable schedule records', async () => {
+    const nextDelayedAt = '2026-12-03T09:12:47.571Z';
+    jest.mocked(getQueuedOutreachSummary).mockResolvedValue(
+      new Map([['c1', { count: 9, nextDelayedAt }]]),
+    );
     (summarizeCampaigns as jest.Mock).mockResolvedValue([
-      { campaign_id: 'c1', scheduled: '2', failed: '1', uncertain: '0', next_due_at: '2026-10-13T12:30:00.000Z' },
+      { campaign_id: 'c1', scheduled: '0', failed: '1', uncertain: '0', next_due_at: null },
+      { campaign_id: 'c2', scheduled: '0', failed: '0', uncertain: '0', next_due_at: null },
     ]);
     const rows = await getCampaignsSummary(['c1', 'c1', 'c2'], actor);
     expect(summarizeCampaigns).toHaveBeenCalledWith(['c1', 'c2']);
     expect(rows).toEqual([
-      { campaignId: 'c1', scheduled: 2, failed: 1, uncertain: 0, nextDueAt: '2026-10-13T12:30:00.000Z' },
+      { campaignId: 'c1', scheduled: 0, queued: 9, nextDelayedAt, failed: 1, uncertain: 0, nextDueAt: null },
+      { campaignId: 'c2', scheduled: 0, queued: 0, nextDelayedAt: null, failed: 0, uncertain: 0, nextDueAt: null },
+    ]);
+  });
+
+  it('reports an unavailable queue count when Redis cannot provide a complete snapshot', async () => {
+    jest.mocked(getQueuedOutreachSummary).mockResolvedValue(null);
+    (summarizeCampaigns as jest.Mock).mockResolvedValue([
+      { campaign_id: 'c1', scheduled: '0', failed: '1', uncertain: '0', next_due_at: null },
+    ]);
+    expect(await getCampaignsSummary(['c1'], actor)).toMatchObject([
+      { campaignId: 'c1', queued: null, nextDelayedAt: null, failed: 1 },
     ]);
   });
 

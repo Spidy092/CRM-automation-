@@ -91,7 +91,7 @@ const { retryLeadOutreachStep } =
 const { handleDurableDispatch, startOutreachWorker } =
   require('../../workers/outreach.worker') as typeof import('../../workers/outreach.worker');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { outreachQueue, buildTransportJobId } =
+const { enqueueOutreachFollowUp, enqueueOutreachDispatch, outreachQueue, buildTransportJobId } =
   require('../../workers/queue') as typeof import('../../workers/queue');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { dispatchOutbound } = require('../integrations/dispatch') as {
@@ -311,6 +311,35 @@ afterAll(async () => {
   } catch {
     // Scratch-only cleanup; never fail the suite on it.
   }
+});
+
+describe('campaign card queue summary', () => {
+  it('reads legacy follow-ups from Redis, deduplicates a dispatch and ignores other campaigns', async () => {
+    const campaignId = await seedCampaign();
+    const leadId = await seedLead();
+    await enqueueOutreachFollowUp({
+      campaignId, leadId, sequenceId: randomUUID(), previousStepNumber: 2, nextStepNumber: 3,
+      delayHours: 1, mockMode: true,
+    });
+    await enqueueOutreachDispatch({
+      campaignId, leadId, sequenceId: randomUUID(), templateId: randomUUID(),
+      stepNumber: 3, channel: 'email', mockMode: true, executionId: 'same-step',
+    });
+    const otherId = await seedCampaign();
+    await enqueueOutreachFollowUp({
+      campaignId: otherId, leadId, sequenceId: randomUUID(), previousStepNumber: 2,
+      nextStepNumber: 3, delayHours: 2, mockMode: true,
+    });
+    const [delayed] = await outreachQueue.getJobs(['delayed'], 0, 0, true);
+    expect(delayed.data.campaignId).toBe(campaignId);
+    expect(await opsService.getCampaignsSummary([campaignId], { id: randomUUID(), role: 'admin' }))
+      .toMatchObject([{
+        campaignId,
+        scheduled: 0,
+        queued: 1,
+        nextDelayedAt: new Date(delayed.timestamp + delayed.delay).toISOString(),
+      }]);
+  });
 });
 
 describe('pause/claim interleaving on separate connections', () => {
