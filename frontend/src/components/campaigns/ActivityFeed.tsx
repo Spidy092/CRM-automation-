@@ -1,9 +1,11 @@
-import { useCampaignActivity } from '@/api/campaigns';
+import { useState } from 'react';
+import { CAMPAIGN_DETAILS_PAGE_SIZE, useCampaignActivity } from '@/api/campaigns';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingTable } from '@/components/ui/LoadingTable';
 import { Activity } from 'lucide-react';
+import { CampaignPager } from './CampaignPager';
 
 interface Props {
   campaignId: string;
@@ -18,8 +20,14 @@ const KIND_STYLES: Record<string, string> = {
 
 /** Chronological scheduling, sending, reply, failure, and operator history. */
 export function ActivityFeed({ campaignId }: Props) {
-  const { data, isLoading, isError, refetch } = useCampaignActivity(campaignId);
+  const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
+  const cursor = cursors[cursors.length - 1];
+  const { data, isLoading, isFetching, isError, refetch } = useCampaignActivity(campaignId, {
+    limit: CAMPAIGN_DETAILS_PAGE_SIZE,
+    ...(cursor ? { cursor } : {}),
+  });
   const items = data?.items ?? [];
+  const nextCursor = data?.nextCursor;
 
   return (
     <Card aria-labelledby="activity-title">
@@ -63,8 +71,15 @@ export function ActivityFeed({ campaignId }: Props) {
         ) : (
           <EmptyState
             icon={<Activity className="h-6 w-6" />}
-            title="No activity yet"
-            description="Launches, sends, pauses, and retries will appear here."
+            title={cursors.length > 1 ? 'No activity on this page' : 'No activity yet'}
+            description={cursors.length > 1 ? 'Go back to see a newer page of activity.' : 'Launches, sends, pauses, and retries will appear here.'}
+          />
+        )}
+        {(items.length > 0 || cursors.length > 1) && (
+          <CampaignPager name="Activity" page={cursors.length} count={items.length}
+            busy={isFetching} hasNext={Boolean(data?.hasMore && nextCursor && nextCursor !== cursor)}
+            onPrevious={() => setCursors((prev) => prev.slice(0, -1))}
+            onNext={() => { if (nextCursor) setCursors((prev) => [...prev, nextCursor]); }}
           />
         )}
       </CardContent>

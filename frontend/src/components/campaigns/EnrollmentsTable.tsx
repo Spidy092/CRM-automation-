@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  CAMPAIGN_DETAILS_PAGE_SIZE,
   useCampaignEnrollments,
   usePauseEnrollment,
   useResumeEnrollment,
@@ -14,8 +15,9 @@ import { LoadingTable } from '@/components/ui/LoadingTable';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/Toast';
 import { getApiErrorMessage } from '@/lib/apiError';
-import { Users, Search, Pause, Play, RotateCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Users, Search, Pause, Play, RotateCw } from 'lucide-react';
 import { isOverdue, waitingReasonLabel } from './operationsLabels';
+import { CampaignPager } from './CampaignPager';
 
 interface Props {
   campaignId: string;
@@ -41,11 +43,13 @@ export function EnrollmentsTable({ campaignId }: Props) {
     refetch,
     isFetching,
   } = useCampaignEnrollments(campaignId, {
+    limit: CAMPAIGN_DETAILS_PAGE_SIZE,
     ...(appliedSearch ? { search: appliedSearch } : {}),
     ...(statusFilter ? { enrollmentStatus: statusFilter } : {}),
     ...(cursor ? { cursor } : {}),
   });
   const items = data?.items ?? [];
+  const nextCursor = data?.nextCursor;
 
   const applySearch = () => {
     setAppliedSearch(search.trim() || undefined);
@@ -269,47 +273,25 @@ export function EnrollmentsTable({ campaignId }: Props) {
                 </tbody>
               </table>
             </div>
-            {(data?.hasMore || cursors.length > 1) && (
-              <div className="mt-3 flex items-center justify-between">
-                <span className="text-xs text-slate-500">
-                  {isFetching ? 'Loading…' : `Page ${cursors.length}`}
-                </span>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    onClick={() => setCursors((prev) => prev.slice(0, -1))}
-                    disabled={cursors.length <= 1}
-                    aria-label="Previous enrollments page"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    onClick={() => {
-                      if (data?.nextCursor) setCursors((prev) => [...prev, data.nextCursor]);
-                    }}
-                    disabled={!data?.hasMore || !data?.nextCursor}
-                    aria-label="Next enrollments page"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-            )}
           </>
         ) : (
           <EmptyState
             icon={<Users className="h-6 w-6" />}
-            title="No leads enrolled"
+            title={cursors.length > 1 ? 'No enrollments on this page' : 'No leads enrolled'}
             description={
-              appliedSearch || statusFilter
+              cursors.length > 1
+                ? 'Go back to see more enrollments.'
+                : appliedSearch || statusFilter
                 ? 'No enrollments match the current search or filter.'
                 : 'No leads have been enrolled in this campaign yet.'
             }
+          />
+        )}
+        {(items.length > 0 || cursors.length > 1) && (
+          <CampaignPager name="Enrollments" page={cursors.length} count={items.length}
+            busy={isFetching} hasNext={Boolean(data?.hasMore && nextCursor && nextCursor !== cursor)}
+            onPrevious={() => setCursors((prev) => prev.slice(0, -1))}
+            onNext={() => { if (nextCursor) setCursors((prev) => [...prev, nextCursor]); }}
           />
         )}
       </CardContent>

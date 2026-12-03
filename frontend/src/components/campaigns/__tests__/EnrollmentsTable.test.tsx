@@ -65,6 +65,27 @@ describe('EnrollmentsTable', () => {
     expect(screen.getByText('Waiting for the next step delay')).toBeInTheDocument();
   });
 
+  it('changes enrollment pages and resets the cursor when applying a search', async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (_url, config) => {
+      const { cursor, search } = config?.params as { cursor?: string; search?: string };
+      return { data: {
+        success: true,
+        data: [makeItem({ businessName: search ? 'Search result' : cursor ? 'Second page lead' : 'First page lead' })],
+        meta: { hasMore: !cursor && !search, nextCursor: cursor || search ? null : 'leads-cursor' },
+      } };
+    });
+    renderWithProviders(<EnrollmentsTable campaignId="camp-1" />);
+    expect(await screen.findByText('First page lead')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next enrollments page' }));
+    expect(await screen.findByText('Second page lead')).toBeInTheDocument();
+    expect(screen.queryByText('First page lead')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search enrolled leads' }), { target: { value: 'school' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search', exact: true }));
+    expect(await screen.findByText('Search result')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenLastCalledWith('/campaigns/camp-1/enrollments', { params: { limit: 10, search: 'school' } });
+    expect(screen.getByRole('button', { name: 'Previous enrollments page' })).toBeDisabled();
+  });
+
   it('marks projected next actions as projected', async () => {
     vi.mocked(apiClient.get).mockResolvedValue(
       pageOf([makeItem({ nextAction: { kind: 'projected', stepNumber: 3, channel: 'sms', dueAt: null, dueLabel: null } })]),
