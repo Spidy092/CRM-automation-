@@ -19,6 +19,7 @@ import * as templatesService from './templates.service';
 import { TemplateActor } from './templates.types';
 import {
   createMetaTemplateSchema,
+  linkMetaWhatsAppTemplateSchema,
   metaTemplateContentSchema,
   metaTemplateId,
 } from './metaWhatsApp.schema';
@@ -37,6 +38,11 @@ export async function createManagedMetaTemplateHandler(req: Request, res: Respon
   const input = createMetaTemplateSchema.parse(metaTemplateRequestBody(req));
   const result = await createManagedMetaTemplate(input, req.file);
   sendSuccess(res, result, 201);
+}
+
+export async function linkMetaWhatsAppTemplateHandler(req: Request, res: Response): Promise<void> {
+  const input = linkMetaWhatsAppTemplateSchema.parse(req.body);
+  sendSuccess(res, await templatesService.linkMetaWhatsAppTemplate(input, actorFromReq(req)), 201);
 }
 
 export async function updateManagedMetaTemplateHandler(req: Request, res: Response): Promise<void> {

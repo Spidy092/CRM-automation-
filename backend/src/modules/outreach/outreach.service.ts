@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { clampLimit } from '../../shared/utils/pagination';
@@ -43,7 +42,6 @@ import {
   getLeadIdsOwnedBy,
 } from '../leads/leads.service';
 import { findTemplateById } from '../templates/templates.repository';
-import { getFile } from '../files/files.service';
 import { personalizeMessage } from './outreach.prompt';
 import {
   leadToVariableValues,
@@ -54,6 +52,10 @@ import {
 import { dispatchOutbound } from '../integrations/dispatch';
 import { listApprovedWhatsAppTemplates } from '../integrations/whatsapp/whatsapp.connector';
 import type { MetaLeadParameter } from '../integrations/whatsapp/whatsapp-template-variables';
+import {
+  personalizeMetaWhatsAppTemplate,
+  resolveMetaWhatsAppTemplate,
+} from './meta-whatsapp-template';
 import { createOutreachUnsubscribeUrl } from './unsubscribe.service';
 
 export { listApprovedWhatsAppTemplates };
@@ -628,54 +630,21 @@ export async function sendQuickMessage(
 
   if (input.metaTemplate) {
     assertAccess(lead.assigned_to, toLeadActor(actor), true);
-    const { name, language, headerImageFileId } = input.metaTemplate;
-    const templates = await listApprovedWhatsAppTemplates(name);
-    const template = templates.find(
-      (candidate) => candidate.name === name && candidate.language === language,
-    );
-    if (!template)
-      throw new AppError('This Meta template is no longer available for Quick Response.', 422);
-
-    if (template.requiresHeaderImage) {
-      if (!headerImageFileId)
-        throw new AppError('Choose a header image from Files before sending this template.', 422);
-      const file = await getFile(headerImageFileId);
-      const url = z.string().url().safeParse(file.url);
-      if (
-        !['image/jpeg', 'image/png'].includes(file.mime_type) ||
-        file.size_bytes > 5 * 1024 * 1024 ||
-        !url.success ||
-        new URL(url.data).protocol !== 'https:'
-      ) {
-        throw new AppError('Choose a JPEG or PNG up to 5 MB with a public HTTPS URL.', 422);
-      }
-      headerImageUrl = file.url;
-    } else if (headerImageFileId) {
-      throw new AppError('This Meta template does not have an image header.', 422);
-    }
-
-    message = template.body;
-    if (template.bodyVariables?.length) {
-      const values: Record<string, string | null | undefined> = {
-        ...leadToVariableValues(lead),
-        email: lead.email,
-      };
-      leadParameters = template.bodyVariables.map((name) => {
-        const text = values[name]?.replace(/\s+/g, ' ').trim();
-        if (!text)
-          throw new AppError(`Add the missing lead value for {{${name}}} before sending.`, 422);
-        return { name, text };
-      });
-      const replacements = new Map(leadParameters.map(({ name, text }) => [`{{${name}}}`, text]));
-      message = message.replace(/\{\{[a-z_]+\}\}/g, (token) => replacements.get(token) ?? token);
-    }
+    const resolved = await resolveMetaWhatsAppTemplate(input.metaTemplate);
+    const personalized = personalizeMetaWhatsAppTemplate(resolved.template, lead);
+    message = personalized.message;
     dispatchBody = message;
+    headerImageUrl = resolved.headerImageUrl;
+    leadParameters = personalized.leadParameters;
   } else if (input.templateId) {
     const template = await findTemplateById(input.templateId);
     if (!template) throw new AppError('Template not found', 404);
     if (template.approval_status !== 'approved')
       throw new AppError('Template is not approved', 400);
     if (template.channel !== input.channel) throw new AppError('Template channel mismatch', 400);
+    if (template.meta_whatsapp) {
+      throw new AppError('Use the Meta templates tab to send this WhatsApp template.', 422);
+    }
 
     // AI personalization is skipped here (enabled: false) so the send stays
     // synchronous and the rep sees the exact rendered text before it goes out.

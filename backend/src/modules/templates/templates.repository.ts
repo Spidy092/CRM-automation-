@@ -1,8 +1,13 @@
 import { query, queryOne } from '../../shared/utils/db';
 import { AppError } from '../../shared/middleware/errorHandler';
-import { TemplateAttachment, TemplateListFilters, TemplateRow } from './templates.types';
+import {
+  LinkedMetaWhatsAppTemplate,
+  TemplateAttachment,
+  TemplateListFilters,
+  TemplateRow,
+} from './templates.types';
 
-const COLS = `id, name, channel, subject, body, variables, attachments, approval_status, approved_by, approved_at, rejection_reason, editor_mode, design, html_body, text_body, preheader, archived_at, created_by, created_at, updated_at`;
+const COLS = `id, name, channel, subject, body, variables, attachments, approval_status, approved_by, approved_at, rejection_reason, editor_mode, design, html_body, text_body, preheader, meta_whatsapp, archived_at, created_by, created_at, updated_at`;
 
 export async function findTemplates(
   filters: TemplateListFilters,
@@ -107,6 +112,33 @@ export async function insertTemplate(data: {
     ],
   );
   if (!row) throw new AppError('Failed to create template', 500);
+  return row;
+}
+
+export async function insertLinkedMetaTemplate(data: {
+  userId: string;
+  body: string;
+  variables: string[];
+  selection: LinkedMetaWhatsAppTemplate;
+  attachments: TemplateAttachment[];
+}): Promise<TemplateRow> {
+  const row = await queryOne<TemplateRow>(
+    `INSERT INTO templates (
+       name, channel, body, variables, created_by, approval_status, approved_by, approved_at,
+       meta_whatsapp, attachments
+     )
+     VALUES ($1, 'whatsapp', $2, $3, $4, 'approved', $4, NOW(), $5::jsonb, $6::jsonb)
+     RETURNING ${COLS}`,
+    [
+      `Meta · ${data.selection.name} (${data.selection.language})`.slice(0, 255),
+      data.body,
+      data.variables,
+      data.userId,
+      JSON.stringify(data.selection),
+      JSON.stringify(data.attachments),
+    ],
+  );
+  if (!row) throw new AppError('Failed to link the Meta template', 500);
   return row;
 }
 

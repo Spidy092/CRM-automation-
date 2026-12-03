@@ -25,3 +25,10 @@ export function previewMetaBody(body: string, values: Partial<Record<MetaLeadVar
   const replacements = new Map(metaLeadVariableNames.map((name) => [`{{${name}}}`, values[name]?.trim()]));
   return body.replace(/\{\{[a-z_]+\}\}/g, (token) => replacements.get(token) || token);
 }
+
+export function previewMetaBodyWithExamples(body: string): string {
+  const examples = Object.fromEntries(
+    metaLeadVariableNames.map((name) => [name, metaLeadVariables[name].example]),
+  );
+  return previewMetaBody(body, examples);
+}

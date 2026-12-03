@@ -46,7 +46,9 @@ const baseLeadSchema = z.object({
 
 export const createLeadSchema = baseLeadSchema;
 
-export const updateLeadSchema = baseLeadSchema.partial();
+export const updateLeadSchema = baseLeadSchema.partial().extend({
+  whatsapp_opted_in: z.boolean().optional(),
+});
 
 const sortByEnum = z.enum([
   'created_at',

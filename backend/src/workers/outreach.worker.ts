@@ -1,3 +1,7 @@
+import {
+  personalizeMetaWhatsAppTemplate,
+  resolveMetaWhatsAppTemplate,
+} from '../modules/outreach/meta-whatsapp-template';
 import { Worker, type ConnectionOptions, type Job } from 'bullmq';
 import { getBullConnection } from './queue';
 import {
@@ -1050,6 +1054,59 @@ async function sendViaConnector(opts: {
   // 3. Verify approval
   if (template.approval_status !== 'approved') {
     return { success: false, error: 'Template not approved' };
+  }
+
+  if (template.meta_whatsapp) {
+    if (opts.channel !== 'whatsapp' || template.archived_at) {
+      return {
+        success: false,
+        error: 'This Meta template is unavailable for the selected channel',
+      };
+    }
+    if (lead.whatsapp_opt_in_phone !== lead.phone || !lead.phone || lead.status === 'opted_out') {
+      return { success: false, error: 'WhatsApp opt-in is required for this lead’s phone number' };
+    }
+    if (isPlaceholderContact('whatsapp', lead.phone, lead.source_platform)) {
+      return { success: false, error: 'Lead does not have a valid WhatsApp destination' };
+    }
+
+    try {
+      const { template: approved, headerImageUrl } = await resolveMetaWhatsAppTemplate(
+        template.meta_whatsapp,
+      );
+      // Consent or the destination can change while the catalog request is in flight.
+      const current = await findLeadById(lead.id);
+      if (
+        !current ||
+        current.status !== 'active' ||
+        current.phone !== lead.phone ||
+        current.whatsapp_opt_in_phone !== current.phone
+      ) {
+        return { success: false, error: 'WhatsApp opt-in or the lead’s phone number changed' };
+      }
+      const { message, leadParameters } = personalizeMetaWhatsAppTemplate(approved, current);
+      const outcome = await dispatchOutbound({
+        ...opts,
+        channel: 'whatsapp',
+        destination: lead.phone,
+        body: message,
+        metaTemplate: {
+          name: approved.name,
+          language: approved.language,
+          businessAccountId: template.meta_whatsapp.businessAccountId,
+          headerImageUrl,
+          leadParameters,
+        },
+      });
+      return outcome.ok
+        ? { success: true, externalId: outcome.externalId }
+        : { success: false, error: outcome.error };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to prepare the Meta template',
+      };
+    }
   }
 
   // 4. Personalize message. Visual/custom-HTML email templates use the saved

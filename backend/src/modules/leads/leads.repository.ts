@@ -49,7 +49,7 @@ const SORT_COLUMNS: Record<LeadSortBy, string> = {
   next_follow_up_at: 'next_follow_up_at',
 };
 
-const COLS = `id, business_name, contact_name, phone, email, additional_emails, additional_phones, website, industry, location,
+const COLS = `id, business_name, contact_name, phone, whatsapp_opt_in_phone, email, additional_emails, additional_phones, website, industry, location,
   country, google_rating, review_count, social_links, source_platform, lead_score,
   classification, status, assigned_to, pipeline_stage_id, custom_fields, tags, notes,
   deal_value, won_at, lost_at, next_follow_up_at, created_at, updated_at, deleted_at, scraper_log_id, google_place_id, google_contact_provenance`;
@@ -383,6 +383,22 @@ export async function updateLead(
       sets.push(lower ? `${col} = lower($${i++})` : `${col} = $${i++}`);
       params.push(val);
     }
+  }
+
+  if (input.whatsapp_opted_in === true) {
+    if (input.phone === undefined) {
+      sets.push('whatsapp_opt_in_phone = phone');
+    } else {
+      sets.push(`whatsapp_opt_in_phone = $${i++}`);
+      params.push(input.phone);
+    }
+  } else if (input.whatsapp_opted_in === false) {
+    sets.push('whatsapp_opt_in_phone = NULL');
+  } else if (input.phone !== undefined) {
+    sets.push(
+      `whatsapp_opt_in_phone = CASE WHEN phone = $${i++} THEN whatsapp_opt_in_phone ELSE NULL END`,
+    );
+    params.push(input.phone);
   }
 
   if (input.social_links !== undefined) {

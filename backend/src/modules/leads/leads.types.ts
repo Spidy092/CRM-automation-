@@ -9,6 +9,7 @@ export interface LeadRow {
   business_name: string;
   contact_name: string;
   phone: string;
+  whatsapp_opt_in_phone?: string | null;
   email: string;
   additional_emails?: string[];
   additional_phones?: string[];
@@ -51,6 +52,7 @@ export interface LeadResponse {
   business_name: string;
   contact_name: string;
   phone: string;
+  whatsapp_opted_in?: boolean;
   email: string;
   additional_emails: string[];
   additional_phones: string[];
@@ -84,6 +86,7 @@ export interface LeadInput {
   business_name: string;
   contact_name: string;
   phone: string;
+  whatsapp_opted_in?: boolean;
   email: string;
   additional_emails?: string[];
   additional_phones?: string[];
@@ -230,6 +233,7 @@ export function toLeadResponse(row: LeadRow): LeadResponse {
     business_name: row.business_name,
     contact_name: row.contact_name,
     phone: row.phone,
+    whatsapp_opted_in: Boolean(row.phone && row.whatsapp_opt_in_phone === row.phone),
     email: row.email,
     additional_emails: row.additional_emails ?? [],
     additional_phones: row.additional_phones ?? [],

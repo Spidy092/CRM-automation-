@@ -43,7 +43,7 @@ router.get('/leads/:leadId/logs', wrap(getLeadLogsHandler));
 
 router.get(
   '/whatsapp/templates',
-  authorize('admin', 'manager', 'sales'),
+  authorize('admin', 'manager', 'sales', 'marketing'),
   wrap(listMetaWhatsAppTemplatesHandler),
 );
 

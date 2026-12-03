@@ -1,5 +1,6 @@
 import {
   createTemplate,
+  linkMetaWhatsAppTemplate,
   getTemplate,
   listTemplates,
   updateTemplate,
@@ -15,6 +16,13 @@ jest.mock('./templates.repository', () => ({
   findTemplates: jest.fn(),
   findTemplateById: jest.fn(),
   insertTemplate: jest.fn(),
+  insertLinkedMetaTemplate: jest.fn(async (input) => ({
+    id: 'linked-greetings',
+    body: input.body,
+    variables: input.variables,
+    meta_whatsapp: input.selection,
+    attachments: input.attachments,
+  })),
   updateTemplate: jest.fn(),
   setApprovalStatus: jest.fn(),
   deleteTemplate: jest.fn(),
@@ -28,7 +36,11 @@ jest.mock('fs/promises', () => ({
   writeFile: jest.fn().mockResolvedValue(undefined),
   mkdir: jest.fn().mockResolvedValue(undefined),
 }));
-jest.mock('../files/files.service', () => ({ getFileRow: jest.fn() }));
+jest.mock('../files/files.service', () => ({ getFile: jest.fn(), getFileRow: jest.fn() }));
+jest.mock('../integrations/whatsapp/whatsapp.connector', () => ({
+  getWhatsAppTemplateCredentials: jest.fn(),
+  listApprovedWhatsAppTemplates: jest.fn(),
+}));
 // Advisory lock passthrough (same rationale as files.service.test.ts).
 jest.mock('../../shared/utils/db', () => ({
   advisoryLockKey: jest.fn((namespace: string, id: string) => `${namespace}:${id}`),
@@ -39,6 +51,7 @@ import {
   findTemplates,
   findTemplateById,
   insertTemplate,
+  insertLinkedMetaTemplate,
   updateTemplate as updateTemplateRepo,
   setApprovalStatus,
   deleteTemplate,
@@ -47,7 +60,11 @@ import {
 } from './templates.repository';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { unlink, writeFile } from 'fs/promises';
-import { getFileRow } from '../files/files.service';
+import { getFile, getFileRow } from '../files/files.service';
+import {
+  getWhatsAppTemplateCredentials,
+  listApprovedWhatsAppTemplates,
+} from '../integrations/whatsapp/whatsapp.connector';
 
 const actor = { id: 'u1', role: 'admin', ipAddress: '127.0.0.1' };
 
@@ -109,6 +126,46 @@ describe('getTemplate', () => {
     expect(result.id).toBe(baseRow.id);
     expect(result.name).toBe(baseRow.name);
   });
+});
+
+it('links the approved greetings body and saved image without exposing the file path', async () => {
+  const headerImageFileId = 'aabaed19-195f-4542-aeb5-98f962c7f3a2';
+  const businessAccountId = '1562779188957617';
+  const selection = { name: 'greetings', language: 'en_US', headerImageFileId };
+  const greeting = {
+    name: 'greetings',
+    language: 'en_US',
+    body: "We're reaching out to connect with {{business_name}} and explore opportunities to strengthen its digital presence.",
+    bodyVariables: ['business_name'] as const,
+    requiresHeaderImage: true as const,
+  };
+  const file = {
+    id: headerImageFileId,
+    filename: 'swaragh-logo.png',
+    mime_type: 'image/png',
+    size_bytes: 144742,
+    url: 'https://example.com/swaragh-logo.png',
+    storage_path: '/test/uploads/swaragh-logo.png',
+  };
+  (getWhatsAppTemplateCredentials as jest.Mock).mockResolvedValue({ businessAccountId });
+  jest
+    .mocked(listApprovedWhatsAppTemplates)
+    .mockResolvedValue([{ ...greeting, bodyVariables: [...greeting.bodyVariables] }]);
+  (getFile as jest.Mock).mockResolvedValue(file);
+  (getFileRow as jest.Mock).mockResolvedValue(file);
+
+  const result = await linkMetaWhatsAppTemplate(selection, actor);
+
+  expect(insertLinkedMetaTemplate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: greeting.body,
+      variables: ['business_name'],
+      selection: { ...selection, businessAccountId },
+      attachments: [expect.objectContaining({ libraryFileId: file.id, url: file.url })],
+    }),
+  );
+  expect(result.attachments[0]).not.toHaveProperty('storagePath');
+  expect(result.id).toBe('linked-greetings');
 });
 
 describe('createTemplate', () => {

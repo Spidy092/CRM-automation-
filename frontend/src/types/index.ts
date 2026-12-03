@@ -32,6 +32,7 @@ export interface Lead {
   business_name: string;
   contact_name: string;
   phone: string;
+  whatsapp_opted_in?: boolean;
   email: string;
   additional_emails: string[];
   additional_phones: string[];
@@ -63,6 +64,7 @@ export interface LeadInput {
   business_name: string;
   contact_name: string;
   phone: string;
+  whatsapp_opted_in?: boolean;
   email: string;
   additional_emails?: string[];
   additional_phones?: string[];
@@ -158,6 +160,7 @@ export interface Template {
   channel: MessageChannel;
   subject: string | null;
   body: string;
+  meta_whatsapp?: { name: string; language: string; headerImageFileId?: string } | null;
   variables: string[];
   attachments: TemplateAttachment[];
   approval_status: TemplateApprovalStatus;

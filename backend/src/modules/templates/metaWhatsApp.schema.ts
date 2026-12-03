@@ -99,3 +99,17 @@ export const metaTemplateReviewSchema = z.object({
 
 export type MetaTemplateContent = z.infer<typeof metaTemplateContentSchema>;
 export type NewMetaTemplate = z.infer<typeof createMetaTemplateSchema>;
+
+export const linkMetaWhatsAppTemplateSchema = z
+  .object({
+    name: z
+      .string()
+      .max(512)
+      .regex(/^[a-z0-9_]+$/),
+    language: z
+      .string()
+      .max(24)
+      .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
+    headerImageFileId: z.string().uuid().optional(),
+  })
+  .strict();

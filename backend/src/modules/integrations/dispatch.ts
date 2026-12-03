@@ -59,6 +59,7 @@ export interface DispatchInput {
   metaTemplate?: {
     name: string;
     language: string;
+    businessAccountId?: string;
     headerImageUrl?: string;
     leadParameters?: MetaLeadParameter[];
   };
@@ -147,6 +148,9 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
           ...(input.metaTemplate && {
             templateName: input.metaTemplate.name,
             templateLanguage: input.metaTemplate.language,
+            ...(input.metaTemplate.businessAccountId && {
+              templateBusinessAccountId: input.metaTemplate.businessAccountId,
+            }),
             ...(input.metaTemplate.headerImageUrl && {
               templateHeaderImageUrl: input.metaTemplate.headerImageUrl,
             }),

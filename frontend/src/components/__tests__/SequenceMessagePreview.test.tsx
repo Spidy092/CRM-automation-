@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/lib/test-utils';
+import { apiClient } from '@/api/client';
+import { SequenceStepEditor } from '../SequenceStepEditor';
 import { SequenceMessagePreview } from '../SequenceMessagePreview';
 import type { Sequence } from '@/api/outreach';
 import type { Template } from '@/types';
@@ -95,6 +97,36 @@ describe('SequenceMessagePreview', () => {
     expect(companyTags.length).toBeGreaterThanOrEqual(2);
     const firstNameTags = screen.getAllByText('{{first_name}}');
     expect(firstNameTags.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows the greetings image and an example institution in campaign preview', () => {
+    const greetings: Template = {
+      ...mockTemplates[0],
+      name: 'Meta · greetings (en_US)',
+      channel: 'whatsapp',
+      body: "We're reaching out to connect with {{business_name}} and explore opportunities to strengthen its digital presence.",
+      subject: null,
+      meta_whatsapp: { name: 'greetings', language: 'en_US', headerImageFileId: 'logo' },
+      attachments: [{
+        id: 'attachment',
+        libraryFileId: 'logo',
+        filename: 'swaragh-logo.png',
+        url: 'https://example.com/swaragh-logo.png',
+        sizeBytes: 144742,
+        mimeType: 'image/png',
+      }],
+    };
+    renderWithProviders(
+      <SequenceMessagePreview
+        sequence={{ ...mockSequence, steps: [{ ...mockSequence.steps[0], channel: 'whatsapp' }] }}
+        templateById={new Map([[greetings.id, greetings]])}
+      />,
+    );
+    expect(screen.getByText('Meta · greetings (en_US)')).toBeInTheDocument();
+    expect(screen.getByText(/connect with Green Valley School/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'WhatsApp header preview' })).toHaveAttribute(
+      'src', 'https://example.com/swaragh-logo.png',
+    );
   });
 
   it('renders legacy HTML email bodies in an isolated preview', () => {
@@ -218,4 +250,54 @@ describe('SequenceMessagePreview', () => {
     );
     expect(screen.queryByText(/Message Content Preview/i)).not.toBeInTheDocument();
   });
+});
+
+it('links greetings to the WhatsApp sequence step with the image selected in the picker', async () => {
+  const fileId = 'aabaed19-195f-4542-aeb5-98f962c7f3a2';
+  const get = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => ({
+    data: {
+      data: url === '/outreach/whatsapp/templates' ? [{
+        name: 'greetings',
+        language: 'en_US',
+        body: "We're reaching out to connect with {{business_name}} and explore opportunities to strengthen its digital presence.",
+        bodyVariables: ['business_name'],
+        requiresHeaderImage: true,
+      }] : url === '/files' ? [{
+        id: fileId,
+        filename: 'swaragh-logo.png',
+        url: 'https://example.com/swaragh-logo.png',
+        size_bytes: 144742,
+        mime_type: 'image/png',
+      }] : [],
+    },
+  }));
+  const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { data: { id: 'linked-greetings' } } });
+  try {
+    const onChange = vi.fn();
+    renderWithProviders(
+      <SequenceStepEditor
+        steps={[{ stepNumber: 1, delayHours: 0, channel: 'whatsapp', templateId: null }]}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Choose approved Meta template' }));
+    fireEvent.change(await screen.findByLabelText('Approved Meta template'), {
+      target: { value: 'greetings:en_US' },
+    });
+    const useTemplate = screen.getByRole('button', { name: 'Use Meta template' });
+    expect(useTemplate).toBeDisabled();
+    expect(screen.getByText(/connect with Green Valley School/)).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText('Header image from Files'), { target: { value: fileId } });
+    expect(screen.getByRole('img', { name: 'WhatsApp header preview' })).toBeInTheDocument();
+    fireEvent.click(useTemplate);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([
+      { stepNumber: 1, delayHours: 0, channel: 'whatsapp', templateId: 'linked-greetings' },
+    ]));
+    expect(post).toHaveBeenCalledWith('/templates/meta-whatsapp/link', {
+      name: 'greetings', language: 'en_US', headerImageFileId: fileId,
+    });
+  } finally {
+    get.mockRestore();
+    post.mockRestore();
+  }
 });

@@ -65,6 +65,17 @@ jest.mock('../modules/integrations/dispatch', () => ({
   dispatchOutbound: jest.fn(),
 }));
 
+jest.mock('../modules/integrations/whatsapp/whatsapp.connector', () => ({
+  getWhatsAppTemplateCredentials: jest.fn(),
+  listApprovedWhatsAppTemplates: jest.fn(),
+}));
+jest.mock('../modules/files/files.service', () => ({ getFile: jest.fn() }));
+import {
+  getWhatsAppTemplateCredentials,
+  listApprovedWhatsAppTemplates,
+} from '../modules/integrations/whatsapp/whatsapp.connector';
+import { getFile } from '../modules/files/files.service';
+
 jest.mock('../modules/outreach/outreach.prompt', () => ({
   personalizeMessage: jest.fn(),
 }));
@@ -398,6 +409,94 @@ describe('handleDispatch', () => {
     expect(enqueueOutreachFollowUp).toHaveBeenCalledWith(
       expect.objectContaining({ nextStepNumber: 2, delayHours: 24 }),
     );
+  });
+
+  it('sends approved greetings as a Meta campaign template with its image and lead name', async () => {
+    const phone = '+15550102030';
+    const headerImageFileId = 'aabaed19-195f-4542-aeb5-98f962c7f3a2';
+    const headerImageUrl = 'https://example.com/swaragh-logo.png';
+    const greetingBody =
+      "Hello! 👋\nGreetings from Swaragh Technologies, Bangalore!\nWe hope you're doing well. We're reaching out to connect with {{business_name}} and explore opportunities to strengthen its digital presence.\nWe'd be glad to share a few ideas with you. 😊";
+    const businessAccountId = '1562779188957617';
+    const sequence = {
+      ...baseSeq,
+      description: null,
+      is_active: true,
+      deleted_at: null,
+      steps: [{ ...baseSeq.steps[0], channel: 'whatsapp' as const }],
+    };
+    jest.mocked(findSequenceByIdIncludingDeleted).mockResolvedValue(sequence);
+    (createLog as jest.Mock).mockResolvedValue(createdLog);
+    const lead = {
+      id: 'lead1',
+      status: 'active',
+      phone,
+      whatsapp_opt_in_phone: phone,
+      business_name: 'Green Valley School',
+      contact_name: 'Alex Rao',
+      email: 'office@example.com',
+      source_platform: 'manual',
+    };
+    (findLeadById as jest.Mock).mockResolvedValue(lead);
+    (findTemplateById as jest.Mock).mockResolvedValue({
+      approval_status: 'approved',
+      meta_whatsapp: { name: 'greetings', language: 'en_US', businessAccountId, headerImageFileId },
+    });
+    (getWhatsAppTemplateCredentials as jest.Mock).mockResolvedValue({ businessAccountId });
+    jest.mocked(listApprovedWhatsAppTemplates).mockResolvedValue([
+      {
+        name: 'greetings',
+        language: 'en_US',
+        requiresHeaderImage: true,
+        body: greetingBody,
+        bodyVariables: ['business_name'],
+      },
+    ]);
+    (getFile as jest.Mock).mockResolvedValue({
+      url: headerImageUrl,
+      mime_type: 'image/png',
+      size_bytes: 144742,
+    });
+    jest.mocked(dispatchOutbound).mockResolvedValue({
+      ok: true,
+      externalId: 'meta-fixture',
+      latencyMs: 1,
+      retryable: false,
+    });
+    (updateLogStatus as jest.Mock).mockResolvedValue({ ...createdLog, status: 'sent' });
+    const job = {
+      leadId: 'lead1',
+      campaignId: 'camp1',
+      sequenceId: 'seq1',
+      stepNumber: 1,
+      channel: 'whatsapp' as const,
+      templateId: 't1',
+      mockMode: false,
+    };
+
+    await handleDispatch(job);
+
+    expect(getFile).toHaveBeenCalledWith(headerImageFileId);
+    expect(dispatchOutbound).toHaveBeenCalledTimes(1);
+    expect(dispatchOutbound).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: phone,
+        channel: 'whatsapp',
+        body: greetingBody.replace('{{business_name}}', 'Green Valley School'),
+        metaTemplate: {
+          name: 'greetings',
+          language: 'en_US',
+          businessAccountId,
+          headerImageUrl,
+          leadParameters: [{ name: 'business_name', text: 'Green Valley School' }],
+        },
+      }),
+    );
+
+    (findLeadById as jest.Mock).mockResolvedValue({ ...lead, whatsapp_opt_in_phone: null });
+    await handleDispatch(job);
+    expect(dispatchOutbound).toHaveBeenCalledTimes(1);
+    expect(personalizeMessage).not.toHaveBeenCalled();
   });
 
   it('passes the template attachments through to dispatchOutbound', async () => {

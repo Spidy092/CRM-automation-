@@ -1,3 +1,4 @@
+import type { MetaWhatsAppTemplateSelection } from '../outreach/meta-whatsapp-template';
 import { MessageChannel, TemplateApprovalStatus } from '../../shared/types';
 
 /** A file attached to a template — sent as an email attachment or WhatsApp media. */
@@ -29,6 +30,10 @@ export type TemplateAttachmentResponse = Omit<TemplateAttachment, 'storagePath'>
 /** Authoring mode for email templates. Non-email channels always use 'simple'. */
 export type TemplateEditorMode = 'simple' | 'visual' | 'html';
 
+export interface LinkedMetaWhatsAppTemplate extends MetaWhatsAppTemplateSelection {
+  businessAccountId: string;
+}
+
 /** Raw row shape from the `templates` table. */
 export interface TemplateRow {
   id: string;
@@ -50,6 +55,7 @@ export interface TemplateRow {
   /** Plain-text alternative generated alongside `html_body`. */
   text_body: string | null;
   preheader: string | null;
+  meta_whatsapp?: LinkedMetaWhatsAppTemplate | null;
   archived_at: string | null;
   created_by: string;
   created_at: string;
@@ -74,6 +80,7 @@ export interface TemplateResponse {
   html_body: string | null;
   text_body: string | null;
   preheader: string | null;
+  meta_whatsapp?: LinkedMetaWhatsAppTemplate | null;
   archived_at: string | null;
   created_by: string;
   created_at: string;

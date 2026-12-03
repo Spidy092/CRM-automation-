@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from './client';
 import type { ApiResponse } from './client';
 import type { Template, MessageChannel, TemplateApprovalStatus, TemplateEditorMode } from '@/types';
@@ -75,15 +75,24 @@ export function useTemplates(filters: TemplateFilters = {}, options: { enabled?:
   });
 }
 
-export function useTemplate(id: string) {
-  return useQuery({
+function templateQuery(id: string) {
+  return {
     queryKey: ['templates', id],
     queryFn: async () => {
       const response = await apiClient.get<ApiResponse<Template>>(`/templates/${id}`);
       return response.data.data;
     },
     enabled: !!id,
-  });
+  };
+}
+
+export function useTemplate(id: string) {
+  return useQuery(templateQuery(id));
+}
+
+export function useMissingTemplates(ids: Array<string | null>, known: Map<string, Template>) {
+  const missing = [...new Set(ids)].filter((id): id is string => Boolean(id && !known.has(id)));
+  return useQueries({ queries: missing.map(templateQuery) });
 }
 
 export function useCreateTemplate() {
@@ -91,6 +100,17 @@ export function useCreateTemplate() {
   return useMutation({
     mutationFn: async (input: TemplateInput) => {
       const response = await apiClient.post<ApiResponse<Template>>('/templates', input);
+      return response.data.data;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['templates'] }),
+  });
+}
+
+export function useLinkMetaWhatsAppTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { name: string; language: string; headerImageFileId?: string }) => {
+      const response = await apiClient.post<ApiResponse<Template>>('/templates/meta-whatsapp/link', input);
       return response.data.data;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['templates'] }),

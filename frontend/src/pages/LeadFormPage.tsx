@@ -84,6 +84,8 @@ const DEFAULT_FORM_FIELDS = [
 
 export function LeadFormPage() {
   const { id } = useParams<{ id: string }>();
+  const [whatsappOptInChange, setWhatsAppOptInChange] = useState<boolean>();
+  useEffect(() => setWhatsAppOptInChange(undefined), [id]);
   const isEditing = !!id;
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -234,6 +236,7 @@ export function LeadFormPage() {
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
     const { name, value, type } = e.target;
+    if (name === 'phone') setWhatsAppOptInChange(undefined);
     setFormData((prev) => ({
       ...prev,
       [name]: value === '' ? null : (type === 'number' && value ? Number(value) : value),
@@ -273,7 +276,10 @@ export function LeadFormPage() {
         additional_phones: (formData.additional_phones ?? []).map((value) => value.trim()).filter(Boolean),
       };
       if (isEditing && id) {
-        await updateLead.mutateAsync({ id, input });
+        await updateLead.mutateAsync({
+          id,
+          input: { ...input, whatsapp_opted_in: whatsappOptInChange },
+        });
         showToast('Lead updated successfully.', 'success');
       } else {
         await createLead.mutateAsync(input);
@@ -471,6 +477,20 @@ export function LeadFormPage() {
                   required
                 />
               </div>
+
+              {isEditing && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={whatsappOptInChange ?? Boolean(
+                      lead?.whatsapp_opted_in && formData.phone === lead.phone,
+                    )}
+                    onChange={(event) => setWhatsAppOptInChange(event.target.checked)}
+                    disabled={!formData.phone}
+                  />
+                  This contact opted in to WhatsApp messages at the primary phone number.
+                </label>
+              )}
 
               <div className="space-y-2">
                 <Label>Additional phones (optional)</Label>

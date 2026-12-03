@@ -3,7 +3,7 @@ import { Button } from './button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useTemplates } from '@/api/templates';
-import { useFiles } from '@/api/files';
+import { MetaHeaderImageField } from '@/components/templates/MetaHeaderImageField';
 import { useMetaWhatsAppTemplates, useQuickSend } from '@/api/outreach';
 import type { MetaWhatsAppTemplate, QuickSendInput } from '@/api/outreach';
 import { getApiErrorMessage } from '@/lib/apiError';
@@ -82,6 +82,7 @@ export function QuickResponseModal({ lead, onClose }: Props) {
     approval_status: 'approved',
   });
   const templates = (templatesData?.items ?? []).filter((t) => {
+    if (t.meta_whatsapp) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return t.name.toLowerCase().includes(q) || t.body.toLowerCase().includes(q);
@@ -452,43 +453,6 @@ function MetaWhatsAppComposer({ destination, lead, sending, onSend }: {
         </>
       )}
     </div>
-  );
-}
-
-function MetaHeaderImageField({ value, disabled, onChange }: {
-  value: string;
-  disabled: boolean;
-  onChange: (id: string) => void;
-}) {
-  const { data, isLoading, error, refetch } = useFiles();
-  const images = data?.filter((file) =>
-    ['image/jpeg', 'image/png'].includes(file.mime_type) &&
-    file.size_bytes <= 5 * 1024 * 1024 &&
-    file.url.startsWith('https://'),
-  );
-
-  if (isLoading) return <p>Loading images…</p>;
-  if (error) return (
-    <div role="alert">
-      <p>Could not load images from Files.</p>
-      <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-    </div>
-  );
-  if (!images?.length) return <p>Add a JPEG or PNG up to 5 MB in Content → Files, then reopen Quick Response.</p>;
-
-  return (
-    <label className="space-y-1">
-      <span className="font-medium">Header image from Files</span>
-      <select
-        className="block w-full rounded-md border border-slate-300 bg-white p-2"
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">Select an image</option>
-        {images.map(({ id, filename }) => <option key={id} value={id}>{filename}</option>)}
-      </select>
-    </label>
   );
 }
 
