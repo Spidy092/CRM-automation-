@@ -51,6 +51,7 @@ jest.mock('../leads/leads.service', () => ({
   getLeadIdsOwnedBy: jest.fn().mockResolvedValue([]),
 }));
 jest.mock('../templates/templates.repository', () => ({ findTemplateById: jest.fn() }));
+jest.mock('../files/files.service', () => ({ getFile: jest.fn() }));
 jest.mock('./outreach.prompt', () => ({ personalizeMessage: jest.fn() }));
 jest.mock('../integrations/dispatch', () => ({ dispatchOutbound: jest.fn() }));
 jest.mock('../integrations/whatsapp/whatsapp.connector', () => ({
@@ -87,6 +88,7 @@ import { AppError } from '../../shared/middleware/errorHandler';
 import { personalizeMessage } from './outreach.prompt';
 import { dispatchOutbound } from '../integrations/dispatch';
 import { listApprovedWhatsAppTemplates } from '../integrations/whatsapp/whatsapp.connector';
+import { getFile } from '../files/files.service';
 
 const actor = { id: 'u1', role: 'admin', ipAddress: '127.0.0.1' };
 
@@ -521,6 +523,28 @@ describe('sendQuickMessage', () => {
       metaTemplate: { name: 'hello_world', language: 'en_US', recipientHasOptedIn: true },
     }, actor)).rejects.toMatchObject({ statusCode: 422 });
     expect(dispatchOutbound).not.toHaveBeenCalled();
+  });
+
+  it('requires a library image for an approved image-header template before dispatch', async () => {
+    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, assigned_to: 'u1' });
+    jest.mocked(listApprovedWhatsAppTemplates).mockResolvedValue([
+      { name: 'greetings', language: 'en_US', body: 'Hello', requiresHeaderImage: true },
+    ]);
+    const metaTemplate = { name: 'greetings', language: 'en_US', recipientHasOptedIn: true as const };
+    await expect(sendQuickMessage('lead1', { channel: 'whatsapp', metaTemplate }, actor))
+      .rejects.toThrow('Choose a header image');
+    expect(dispatchOutbound).not.toHaveBeenCalled();
+    const headerImageFileId = '9ccd38ad-c0f6-43db-bf93-24e3a52ddcea';
+    const headerImageUrl = 'https://crm.example.com/uploads/files/logo.png';
+    (getFile as jest.Mock).mockResolvedValue({ mime_type: 'image/png', size_bytes: 900, url: headerImageUrl });
+    (insertOutreachLog as jest.Mock).mockResolvedValue(baseLog);
+    (updateOutreachLogStatus as jest.Mock).mockResolvedValue({ ...baseLog, status: 'sent' });
+    (dispatchOutbound as jest.Mock).mockResolvedValue({ ok: true, externalId: 'msg-1', latencyMs: 1 });
+    await sendQuickMessage('lead1', { channel: 'whatsapp', metaTemplate: { ...metaTemplate, headerImageFileId } }, actor);
+    expect(getFile).toHaveBeenCalledWith(headerImageFileId);
+    expect(dispatchOutbound).toHaveBeenCalledWith(expect.objectContaining({
+      metaTemplate: { name: 'greetings', language: 'en_US', headerImageUrl },
+    }));
   });
 
   it('injects a recipient unsubscribe link into designed emails before dispatch', async () => {

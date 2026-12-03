@@ -52,6 +52,7 @@ export interface SendMessageInput {
   templateName?: string;
   templateLanguage?: string;
   templateVariables?: string[];
+  templateHeaderImageUrl?: string;
   /** When set, sends an image/document message instead of plain text —
    *  the Cloud API allows only one message "type" per call, so a media
    *  message carries `body` as its caption rather than as a separate text message. */
@@ -129,18 +130,29 @@ export async function sendMessage(
             caption: input.body || undefined,
           };
   } else if (input.templateName) {
+    const components = [
+      ...(input.templateHeaderImageUrl
+        ? [
+            {
+              type: 'header',
+              parameters: [{ type: 'image', image: { link: input.templateHeaderImageUrl } }],
+            },
+          ]
+        : []),
+      ...(input.templateVariables
+        ? [
+            {
+              type: 'body',
+              parameters: input.templateVariables.map((text) => ({ type: 'text', text })),
+            },
+          ]
+        : []),
+    ];
     payload.type = 'template';
     payload.template = {
       name: input.templateName,
       language: { code: input.templateLanguage ?? 'en' },
-      components: input.templateVariables
-        ? [
-            {
-              type: 'body',
-              parameters: input.templateVariables.map((v) => ({ type: 'text', text: v })),
-            },
-          ]
-        : undefined,
+      components: components.length ? components : undefined,
     };
   } else {
     payload.type = 'text';
@@ -212,6 +224,7 @@ export interface ApprovedWhatsAppTemplate {
   name: string;
   language: string;
   body: string;
+  requiresHeaderImage?: true;
 }
 
 type MetaTemplate = z.infer<typeof templatePageSchema>['data'][number];
@@ -307,7 +320,10 @@ export async function listApprovedWhatsAppTemplates(
       (template) =>
         template.status === 'APPROVED' &&
         (!name || template.name === name) &&
-        isFixedTextMetaTemplate(template) &&
+        isFixedTextMetaTemplate(template, true) &&
+        !template.components.some(
+          ({ type, format }) => type === 'HEADER' && (format === 'DOCUMENT' || format === 'VIDEO'),
+        ) &&
         !template.components.some(({ buttons }) => {
           const result = whatsAppTemplateButtons.safeParse(buttons);
           return result.success && result.data.some(({ type }) => type === 'QUICK_REPLY');
@@ -317,6 +333,9 @@ export async function listApprovedWhatsAppTemplates(
       name,
       language,
       body: components.flatMap(({ text }) => (text ? [text] : [])).join('\n'),
+      ...(components.some(({ type, format }) => type === 'HEADER' && format === 'IMAGE')
+        ? { requiresHeaderImage: true as const }
+        : {}),
     }));
 }
 

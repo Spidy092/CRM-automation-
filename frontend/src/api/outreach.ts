@@ -273,6 +273,7 @@ export interface MetaWhatsAppTemplate {
   name: string;
   language: string;
   body: string;
+  requiresHeaderImage?: true;
 }
 
 export function useMetaWhatsAppTemplates(enabled: boolean) {
@@ -296,7 +297,7 @@ export interface QuickSendInput {
   templateId?: string;
   body?: string;
   subject?: string;
-  metaTemplate?: { name: string; language: string; recipientHasOptedIn: true };
+  metaTemplate?: { name: string; language: string; recipientHasOptedIn: true; headerImageFileId?: string };
 }
 
 export function useQuickSend() {

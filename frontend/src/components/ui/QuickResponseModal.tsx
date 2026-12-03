@@ -3,6 +3,7 @@ import { Button } from './button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useTemplates } from '@/api/templates';
+import { useFiles } from '@/api/files';
 import { useMetaWhatsAppTemplates, useQuickSend } from '@/api/outreach';
 import type { MetaWhatsAppTemplate, QuickSendInput } from '@/api/outreach';
 import { getApiErrorMessage } from '@/lib/apiError';
@@ -288,8 +289,10 @@ export function QuickResponseModal({ lead, onClose }: Props) {
                 <MetaWhatsAppComposer
                   destination={activeChannel?.destination(lead) ?? ''}
                   sending={quickSend.isPending}
-                  onSend={({ name, language }) =>
-                    void doSend({ metaTemplate: { name, language, recipientHasOptedIn: true } })
+                  onSend={({ name, language }, headerImageFileId) =>
+                    void doSend({
+                      metaTemplate: { name, language, recipientHasOptedIn: true, ...(headerImageFileId && { headerImageFileId }) },
+                    })
                   }
                 />
               ) : composeMode === 'custom' ? (
@@ -357,11 +360,12 @@ export function QuickResponseModal({ lead, onClose }: Props) {
 function MetaWhatsAppComposer({ destination, sending, onSend }: {
   destination: string;
   sending: boolean;
-  onSend: (template: MetaWhatsAppTemplate) => void;
+  onSend: (template: MetaWhatsAppTemplate, headerImageFileId?: string) => void;
 }) {
   const { data, isLoading, error, refetch } = useMetaWhatsAppTemplates(true);
   const [selection, setSelection] = useState('');
   const [consented, setConsented] = useState(false);
+  const [headerImageFileId, setHeaderImageFileId] = useState('');
   const selected = data?.find(({ name, language }) => `${name}:${language}` === selection);
 
   return (
@@ -375,7 +379,7 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
           <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
         </div>
       ) : !data?.length ? (
-        <p>No approved Meta text templates without variables are available.</p>
+        <p>No supported approved Meta templates are available.</p>
       ) : (
         <>
           <label className="space-y-1">
@@ -386,6 +390,7 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
               disabled={sending}
               onChange={(event) => {
                 setSelection(event.target.value);
+                setHeaderImageFileId('');
                 setConsented(false);
               }}
             >
@@ -400,6 +405,13 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
           {selected && (
             <>
               <p className="whitespace-pre-wrap rounded-md bg-slate-50 p-3">{selected.body}</p>
+              {selected.requiresHeaderImage && (
+                <MetaHeaderImageField
+                  value={headerImageFileId}
+                  disabled={sending}
+                  onChange={setHeaderImageFileId}
+                />
+              )}
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -412,8 +424,8 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
               <div>
                 <Button
                   type="button"
-                  disabled={!consented || sending}
-                  onClick={() => onSend(selected)}
+                  disabled={!consented || sending || (selected.requiresHeaderImage && !headerImageFileId)}
+                  onClick={() => onSend(selected, headerImageFileId || undefined)}
                 >
                   {sending ? 'Sending…' : 'Send Meta template'}
                 </Button>
@@ -423,6 +435,43 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
         </>
       )}
     </div>
+  );
+}
+
+function MetaHeaderImageField({ value, disabled, onChange }: {
+  value: string;
+  disabled: boolean;
+  onChange: (id: string) => void;
+}) {
+  const { data, isLoading, error, refetch } = useFiles();
+  const images = data?.filter((file) =>
+    ['image/jpeg', 'image/png'].includes(file.mime_type) &&
+    file.size_bytes <= 5 * 1024 * 1024 &&
+    file.url.startsWith('https://'),
+  );
+
+  if (isLoading) return <p>Loading images…</p>;
+  if (error) return (
+    <div role="alert">
+      <p>Could not load images from Files.</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+    </div>
+  );
+  if (!images?.length) return <p>Add a JPEG or PNG up to 5 MB in Content → Files, then reopen Quick Response.</p>;
+
+  return (
+    <label className="space-y-1">
+      <span className="font-medium">Header image from Files</span>
+      <select
+        className="block w-full rounded-md border border-slate-300 bg-white p-2"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">Select an image</option>
+        {images.map(({ id, filename }) => <option key={id} value={id}>{filename}</option>)}
+      </select>
+    </label>
   );
 }
 

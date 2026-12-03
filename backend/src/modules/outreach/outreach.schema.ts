@@ -159,6 +159,7 @@ export const quickSendSchema = z
           .max(24)
           .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
         recipientHasOptedIn: z.literal(true),
+        headerImageFileId: z.string().uuid().optional(),
       })
       .strict()
       .optional(),

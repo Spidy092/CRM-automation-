@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { clampLimit } from '../../shared/utils/pagination';
@@ -42,6 +43,7 @@ import {
   getLeadIdsOwnedBy,
 } from '../leads/leads.service';
 import { findTemplateById } from '../templates/templates.repository';
+import { getFile } from '../files/files.service';
 import { personalizeMessage } from './outreach.prompt';
 import {
   leadToVariableValues,
@@ -620,16 +622,35 @@ export async function sendQuickMessage(
   let subject: string | undefined;
   let templateId: string | null = input.templateId ?? null;
   let attachments: NonNullable<Awaited<ReturnType<typeof findTemplateById>>>['attachments'] = [];
+  let headerImageUrl: string | undefined;
 
   if (input.metaTemplate) {
     assertAccess(lead.assigned_to, toLeadActor(actor), true);
-    const { name, language } = input.metaTemplate;
+    const { name, language, headerImageFileId } = input.metaTemplate;
     const templates = await listApprovedWhatsAppTemplates(name);
     const template = templates.find(
       (candidate) => candidate.name === name && candidate.language === language,
     );
     if (!template)
       throw new AppError('This Meta template is no longer available for Quick Response.', 422);
+
+    if (template.requiresHeaderImage) {
+      if (!headerImageFileId)
+        throw new AppError('Choose a header image from Files before sending this template.', 422);
+      const file = await getFile(headerImageFileId);
+      const url = z.string().url().safeParse(file.url);
+      if (
+        !['image/jpeg', 'image/png'].includes(file.mime_type) ||
+        file.size_bytes > 5 * 1024 * 1024 ||
+        !url.success ||
+        new URL(url.data).protocol !== 'https:'
+      ) {
+        throw new AppError('Choose a JPEG or PNG up to 5 MB with a public HTTPS URL.', 422);
+      }
+      headerImageUrl = file.url;
+    } else if (headerImageFileId) {
+      throw new AppError('This Meta template does not have an image header.', 422);
+    }
 
     message = template.body;
     dispatchBody = message;
@@ -701,7 +722,11 @@ export async function sendQuickMessage(
     logId: log.id,
     attachments,
     ...(input.metaTemplate && {
-      metaTemplate: { name: input.metaTemplate.name, language: input.metaTemplate.language },
+      metaTemplate: {
+        name: input.metaTemplate.name,
+        language: input.metaTemplate.language,
+        ...(headerImageUrl && { headerImageUrl }),
+      },
     }),
   });
 

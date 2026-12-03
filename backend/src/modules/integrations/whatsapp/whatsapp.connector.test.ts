@@ -247,6 +247,23 @@ describe('whatsapp sendMessage', () => {
     const [, init] = mockLoggedFetch.mock.calls[0];
     expect(JSON.parse(init.body as string).type).toBe('image');
   });
+
+  it('sends an image as a template header parameter', async () => {
+    primeValidCreds();
+    mockLoggedFetch.mockResolvedValue({ ok: true, status: 200 });
+    const link = 'https://crm.example.com/uploads/files/logo.png';
+    await sendMessage({ leadId: 'l1', to: '+12025550000', body: 'Hello', templateName: 'greetings',
+      templateLanguage: 'en_US', templateHeaderImageUrl: link });
+    const [, init] = mockLoggedFetch.mock.calls[0];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      type: 'template',
+      template: {
+        name: 'greetings',
+        language: { code: 'en_US' },
+        components: [{ type: 'header', parameters: [{ type: 'image', image: { link } }] }],
+      },
+    });
+  });
 });
 
 describe('approved Meta templates', () => {
@@ -268,10 +285,19 @@ describe('approved Meta templates', () => {
         ],
         paging: { next: 'https://example.test/', cursors: { after: 'page-two' } },
       } })
-      .mockResolvedValueOnce({ ok: true, data: { data: [template] } });
+      .mockResolvedValueOnce({ ok: true, data: { data: [
+        template,
+        { ...template, name: 'greetings', components: [
+          { type: 'HEADER', format: 'IMAGE' },
+          ...template.components,
+          { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'website', url: 'https://example.com/' }] },
+        ] },
+        { ...template, name: 'brochure', components: [{ type: 'HEADER', format: 'DOCUMENT' }, ...template.components] },
+      ] } });
 
     await expect(listApprovedWhatsAppTemplates()).resolves.toEqual([
       { name: 'hello_world', language: 'en_US', body: 'Hello from Meta' },
+      { name: 'greetings', language: 'en_US', body: 'Hello from Meta', requiresHeaderImage: true },
     ]);
     expect(String(mockLoggedFetch.mock.calls[1][0])).toMatch(/^https:\/\/graph\.facebook\.com\/v20\.0\/98765\/message_templates\?/);
     expect(String(mockLoggedFetch.mock.calls[1][0])).toContain('after=page-two');
