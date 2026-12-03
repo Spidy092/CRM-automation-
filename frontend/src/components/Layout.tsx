@@ -35,7 +35,7 @@ const navigation = [
   { name: 'Templates', href: '/templates', icon: MessageSquare, group: 'Outreach' },
   { name: 'Newsletter', href: '/newsletter', icon: MailOpen, group: 'Outreach' },
   { name: 'Campaign triggers', href: '/automation/rules', icon: Zap, group: 'Automation' },
-  { name: 'Workflows', href: '/automation/workflows', icon: GitBranch, group: 'Automation' },
+  { name: 'Workflows', href: '/automation/workflows', icon: GitBranch, group: 'Automation', hideFromSidebar: true },
   { name: 'Web Forms', href: '/forms', icon: FormInput, group: 'Tools' },
   { name: 'Scheduling', href: '/scheduling', icon: CalendarDays, group: 'Tools' },
   { name: 'Reports', href: '/reports', icon: BarChart3, group: 'Intelligence' },
@@ -74,6 +74,7 @@ export function Layout() {
 
   const activeItem = navigation.find((item) => isRouteActive(location.pathname, item.href));
   const grouped = navigation.reduce<Record<string, typeof navigation>>((acc, item) => {
+    if (item.hideFromSidebar) return acc;
     acc[item.group] = [...(acc[item.group] ?? []), item];
     return acc;
   }, {});
