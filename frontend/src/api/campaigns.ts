@@ -413,6 +413,7 @@ export interface CampaignOperations {
   status: CampaignStatus;
   timezone: string;
   durable: boolean;
+  scheduleAvailable?: boolean;
   nextActivity: OperationsNextActivity | null;
   scheduledCount: number;
   potentialRemaining: number;
@@ -438,6 +439,7 @@ export function useCampaignOperations(id: string) {
       return response.data.data;
     },
     enabled: !!id,
+    staleTime: OPERATIONS_REFRESH_MS,
     refetchInterval: OPERATIONS_REFRESH_MS,
     refetchIntervalInBackground: false,
   });

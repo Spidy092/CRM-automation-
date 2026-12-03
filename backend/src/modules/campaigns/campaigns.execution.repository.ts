@@ -763,7 +763,8 @@ export async function findEnrollmentsPage(
 
   const result = await pool.query<EnrollmentOperationsRow & { added_at: string }>(
     `SELECT cl.campaign_id, cl.lead_id, cl.enrollment_status, cl.sequence_snapshot_id,
-       cl.next_step_number, cl.next_due_at, cl.delay_remaining_ms, cl.completed_steps,
+       cl.next_step_number, cl.next_due_at, cl.delay_remaining_ms,
+       GREATEST(cl.completed_steps, COALESCE(sent.steps, 0)) AS completed_steps,
        cl.pause_reason, cl.stop_reason, cl.scheduling_generation, cl.timing_unknown,
        cl.mock_mode,
        cl.execution_updated_at, cl.added_at,
@@ -780,6 +781,12 @@ export async function findEnrollmentsPage(
      FROM campaign_leads cl
      JOIN leads l ON l.id = cl.lead_id
      LEFT JOIN campaign_sequence_snapshots ss ON ss.id = cl.sequence_snapshot_id
+     LEFT JOIN LATERAL (
+       SELECT COUNT(DISTINCT step_number)::int AS steps FROM outreach_logs
+       WHERE cl.sequence_snapshot_id IS NULL
+         AND campaign_id = cl.campaign_id AND lead_id = cl.lead_id
+         AND sent_at IS NOT NULL
+     ) sent ON true
      LEFT JOIN LATERAL (
        SELECT step_number, status, created_at, error_message
        FROM outreach_logs
@@ -802,6 +809,7 @@ export interface EnrollmentSummaryBucket {
   count: string;
   potential_remaining: string;
   unknown_timing: string;
+  legacy_pending: string;
 }
 
 /** Campaign-wide aggregates return at most one row per waiting reason. */
@@ -826,8 +834,15 @@ export async function summarizeEnrollmentStates(input: {
      ), open_tasks AS (
        SELECT lead_id FROM tasks WHERE campaign_id = $1
          AND status IN ('pending', 'in_progress') GROUP BY lead_id
+     ), legacy_progress AS (
+       SELECT ol.lead_id, COUNT(DISTINCT ol.step_number)::int AS steps
+       FROM outreach_logs ol JOIN campaign_leads cl
+         ON cl.campaign_id = ol.campaign_id AND cl.lead_id = ol.lead_id
+       WHERE ol.campaign_id = $1 AND cl.sequence_snapshot_id IS NULL AND ol.sent_at IS NOT NULL
+       GROUP BY ol.lead_id
      ), enrollment_shapes AS (
        SELECT cl.*, l.status AS lead_status,
+         GREATEST(cl.completed_steps, COALESCE(sent.steps, 0)) AS progress_steps,
          COALESCE(ss.total_steps, live.total_steps) AS total_steps,
          COALESCE(ss.channels->>cl.next_step_number::text,
                   live.channels->>cl.next_step_number::text) AS channel,
@@ -836,6 +851,7 @@ export async function summarizeEnrollmentStates(input: {
        LEFT JOIN snapshot_shapes ss ON ss.id = cl.sequence_snapshot_id
        CROSS JOIN live_shape live
        LEFT JOIN open_tasks t ON t.lead_id = cl.lead_id
+       LEFT JOIN legacy_progress sent ON sent.lead_id = cl.lead_id
        WHERE cl.campaign_id = $1
      ), classified AS (
        SELECT *, CASE
@@ -855,8 +871,10 @@ export async function summarizeEnrollmentStates(input: {
      )
      SELECT reason, COUNT(*)::text AS count,
        COALESCE(SUM(CASE WHEN enrollment_status IN ('active', 'paused') AND lead_status = 'active'
-         THEN GREATEST(total_steps - GREATEST(completed_steps, 0), 0) ELSE 0 END), 0)::text AS potential_remaining,
-       COUNT(*) FILTER (WHERE timing_unknown AND enrollment_status IN ('active', 'paused'))::text AS unknown_timing
+         THEN GREATEST(total_steps - GREATEST(progress_steps, 0), 0) ELSE 0 END), 0)::text AS potential_remaining,
+       COUNT(*) FILTER (WHERE timing_unknown AND enrollment_status IN ('active', 'paused'))::text AS unknown_timing,
+       COUNT(*) FILTER (WHERE sequence_snapshot_id IS NULL AND enrollment_status = 'active'
+         AND lead_status = 'active' AND total_steps > progress_steps)::text AS legacy_pending
      FROM classified GROUP BY reason`,
     [
       input.campaignId,

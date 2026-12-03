@@ -81,6 +81,20 @@ describe('OperationsOverview', () => {
     });
   });
 
+  it('marks the schedule as unavailable for legacy follow-ups without committed records', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: {
+        success: true,
+        data: makeOperations({ durable: true, scheduleAvailable: false, nextActivity: null, scheduledCount: 0 }),
+      },
+    });
+    renderWithProviders(<OperationsOverview campaignId="camp-1" />);
+
+    expect(await screen.findByText('Schedule unavailable')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('No scheduled sends')).not.toBeInTheDocument();
+  });
+
   it('explains a paused campaign in the empty state', async () => {
     vi.mocked(apiClient.get).mockResolvedValue({
       data: {

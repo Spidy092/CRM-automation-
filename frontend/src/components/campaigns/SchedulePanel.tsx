@@ -40,7 +40,7 @@ export function SchedulePanel({ campaignId }: Props) {
           Schedule
         </CardTitle>
         <CardDescription>
-          Committed sends are persisted promises; projected steps are estimates.
+          Committed sends have scheduled times. Projected steps are estimates.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -55,8 +55,8 @@ export function SchedulePanel({ campaignId }: Props) {
         ) : committed.length === 0 && projected.length === 0 && orderedSteps.length === 0 ? (
           <EmptyState
             icon={<ListOrdered className="h-6 w-6" />}
-            title="Nothing scheduled"
-            description="Committed sends and projections will appear here once enrollments have next steps."
+            title="No schedule records"
+            description="Legacy queued follow-ups may be missing from this view."
           />
         ) : (
           <div className="space-y-5">
@@ -104,8 +104,7 @@ export function SchedulePanel({ campaignId }: Props) {
                   ))}
                 </ol>
                 <p className="mt-1 text-xs text-slate-500">
-                  Enrollments pin the sequence version they started with; later edits apply to new
-                  enrollments.
+                  These are the configured delays. Confirmed send times appear under Committed.
                 </p>
               </div>
             )}
