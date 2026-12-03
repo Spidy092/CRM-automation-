@@ -16,6 +16,34 @@ import {
 } from './templates.schema';
 import * as templatesService from './templates.service';
 import { TemplateActor } from './templates.types';
+import {
+  createMetaTemplateSchema,
+  metaTemplateContentSchema,
+  metaTemplateId,
+} from './metaWhatsApp.schema';
+import {
+  createManagedMetaTemplate,
+  listManagedMetaTemplates,
+  updateManagedMetaTemplate,
+} from './metaWhatsApp.service';
+
+export async function listManagedMetaTemplatesHandler(_req: Request, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccess(res, await listManagedMetaTemplates());
+}
+
+export async function createManagedMetaTemplateHandler(req: Request, res: Response): Promise<void> {
+  const input = createMetaTemplateSchema.parse(req.body);
+  const result = await createManagedMetaTemplate(input);
+  sendSuccess(res, result, 201);
+}
+
+export async function updateManagedMetaTemplateHandler(req: Request, res: Response): Promise<void> {
+  const id = metaTemplateId.parse(req.params.id);
+  const input = metaTemplateContentSchema.parse(req.body);
+  const result = await updateManagedMetaTemplate(id, input);
+  sendSuccess(res, result);
+}
 
 function actorFromReq(req: Request): TemplateActor {
   const user = req.user;

@@ -19,6 +19,9 @@ import {
   renameTemplateHandler,
   previewTemplateHandler,
   testSendTemplateHandler,
+  listManagedMetaTemplatesHandler,
+  createManagedMetaTemplateHandler,
+  updateManagedMetaTemplateHandler,
 } from './templates.controller';
 
 const router = Router();
@@ -27,6 +30,21 @@ router.use(wrap(authenticate));
 
 // Anyone authenticated can read.
 router.get('/', wrap(listTemplatesHandler));
+router.get(
+  '/meta-whatsapp',
+  authorize('admin', 'marketing'),
+  wrap(listManagedMetaTemplatesHandler),
+);
+router.post(
+  '/meta-whatsapp',
+  authorize('admin', 'marketing'),
+  wrap(createManagedMetaTemplateHandler),
+);
+router.put(
+  '/meta-whatsapp/:id',
+  authorize('admin', 'marketing'),
+  wrap(updateManagedMetaTemplateHandler),
+);
 router.get('/:id', wrap(getTemplateHandler));
 
 // Admin or marketing may create, update, approve, and delete templates.

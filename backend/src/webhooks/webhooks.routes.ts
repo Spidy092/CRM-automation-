@@ -20,6 +20,7 @@ import {
   handleWebsiteForm,
 } from './webhook-handlers';
 import { handleFacebookLeadAd } from './facebook-handlers';
+import { recordMetaTemplateReviews } from '../modules/templates/metaWhatsApp.service';
 
 const router = Router();
 
@@ -133,6 +134,13 @@ router.post(
       }
 
       const body = req.body as Record<string, unknown>;
+      try {
+        await recordMetaTemplateReviews(body);
+      } catch {
+        logger.error('Failed to store WhatsApp template review');
+        res.status(503).send('Template review storage unavailable');
+        return;
+      }
       const entry = (body.entry as unknown[])?.[0] as Record<string, unknown> | undefined;
 
       // Determine if this is a message or status update
@@ -191,7 +199,7 @@ router.post(
         await markWebhookProcessed(eventId);
       } else {
         // Verification challenge or unknown payload
-        logger.info('WhatsApp webhook received (no messages/statuses)', { body });
+        logger.info('WhatsApp webhook received (no messages/statuses)');
       }
 
       res.status(200).send('EVENT_RECEIVED');

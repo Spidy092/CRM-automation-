@@ -26,6 +26,7 @@ import { TablePagination } from '@/components/ui/TablePagination';
 import { useToast } from '@/components/ui/Toast';
 import { StarterGallery } from '@/components/templates/StarterGallery';
 import { TemplatePreviewModal } from '@/components/templates/TemplatePreviewModal';
+import { MetaWhatsAppTemplates } from '@/components/templates/MetaWhatsAppTemplates';
 import { getApiErrorMessage } from '@/lib/apiError';
 import type { MessageChannel, Template, TemplateApprovalStatus } from '@/types';
 import {
@@ -68,6 +69,7 @@ export function TemplatesPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
+  const [showMetaTemplates, setShowMetaTemplates] = useState(false);
   const [tab, setTab] = useState<GalleryTab>('all');
   const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState<string>('');
@@ -217,7 +219,10 @@ export function TemplatesPage() {
         ]}
         actions={
           canWrite ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" aria-expanded={showMetaTemplates} onClick={() => setShowMetaTemplates(!showMetaTemplates)}>
+                Meta WhatsApp templates
+              </Button>
               <Button variant="outline" asChild>
                 <Link to="/templates/new?channel=email&mode=visual">Start from blank (visual)</Link>
               </Button>
@@ -231,6 +236,8 @@ export function TemplatesPage() {
           ) : undefined
         }
       />
+
+      {canWrite && showMetaTemplates && <MetaWhatsAppTemplates />}
 
       <div className="flex gap-1 border-b border-slate-200" role="tablist" aria-label="Template gallery">
         {galleryTabs.map(([key, label]) => (
