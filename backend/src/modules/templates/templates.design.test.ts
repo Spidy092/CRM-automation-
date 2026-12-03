@@ -153,14 +153,26 @@ describe('prepareTemplateContent', () => {
     ).toThrow(/footer/i);
   });
 
-  it.each(['school-email', 'pu', 'college'])(
-    'preserves the approved %s design through saving and email payload generation',
-    (name) => {
+  it.each([
+    ['school-email', 'School Management'],
+    ['pu', 'PU Management'],
+    ['college', 'College Management'],
+  ])(
+    'personalizes the approved %s design without changing its layout',
+    (name, fallback) => {
       const body = readFileSync(join(__dirname, 'education-email', name + '.html'), 'utf8');
       const prepared = prepareTemplateContent({ channel: 'email', editor_mode: 'html', body });
 
-      expect(prepared.html_body === body).toBe(true);
-      expect(resolveEmailPayload({ ...prepared, body }, {}).html === body).toBe(true);
+      expect(prepared.html_body).toBe(body);
+      expect(prepared.variables).toContain('first_name');
+      const oldHtml = body.replace('{{first_name}}', fallback);
+      const existing = { editor_mode: 'html', html_body: oldHtml, body: oldHtml };
+      const named = resolveEmailPayload(existing, { first_name: '<Jordan>', business_name: 'Example Academy' });
+      expect(named.html).toBe(body.replace('{{first_name}}', '&lt;Jordan&gt;'));
+      expect(named.text).toContain('Dear <Jordan>,');
+      expect(resolveEmailPayload({ ...prepared, body }, { business_name: 'Example Academy' }).html)
+        .toBe(body.replace('{{first_name}}', 'Example Academy'));
+      expect(resolveEmailPayload({ ...prepared, body }, {}).html).toBe(oldHtml);
       expect(prepared.text_body).not.toMatch(/@media|Educational Website Solutions for/);
     },
   );

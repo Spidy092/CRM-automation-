@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
+import { educationGreetingValues, reviewedEducationEmail } from './educationEmail';
 import { isDeepStrictEqual } from 'util';
 import { unlink, writeFile, mkdir, copyFile } from 'fs/promises';
 import path from 'path';
@@ -107,13 +108,15 @@ function toResponse(row: {
   created_at: string;
   updated_at: string;
 }): TemplateResponse {
+  const education =
+    row.editor_mode === 'html' && row.html_body ? reviewedEducationEmail(row.html_body) : null;
   return {
     id: row.id,
     name: row.name,
     channel: row.channel as TemplateResponse['channel'],
     subject: row.subject,
     body: row.body,
-    variables: row.variables,
+    variables: education ? [...new Set([...row.variables, 'first_name'])] : row.variables,
     // storagePath is server-only — never send an absolute disk path to the client.
     attachments: (row.attachments ?? []).map(({ storagePath: _storagePath, ...rest }) => rest),
     approval_status: row.approval_status as TemplateResponse['approval_status'],
@@ -122,8 +125,10 @@ function toResponse(row: {
     rejection_reason: row.rejection_reason,
     editor_mode: (row.editor_mode as TemplateEditorMode) ?? 'simple',
     design: row.design ?? null,
-    html_body: row.html_body ?? null,
-    text_body: row.text_body ?? null,
+    html_body: education?.html ?? row.html_body ?? null,
+    text_body: education
+      ? emailHtmlToText(education.html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, ''))
+      : (row.text_body ?? null),
     preheader: row.preheader ?? null,
     archived_at: row.archived_at ?? null,
     created_by: row.created_by,
@@ -142,14 +147,6 @@ export interface PreparedTemplateContent {
   preheader: string | null;
   variables: string[];
 }
-
-// These hashes pin the reviewed HTML in education-email. Match the full document
-// so other pasted HTML always goes through the standard sanitizer.
-const REVIEWED_EDUCATION_HTML = new Set([
-  '2f4d541211784581b40b80abfd6d5d7bd0e1e1db6d65ba323eaedfb96f2d7b55', // School
-  'dad0deffa25cbefd3efb76a2cc366233518fafd3f4d44cec7cf448e550692bf4', // PU College
-  'b11e9692465568ea2e284fe503150a64b059572ca7759224938958cdc73b9c69', // College
-]);
 
 /**
  * Resolve the stored representation for a create/update payload.
@@ -215,11 +212,7 @@ export function prepareTemplateContent(input: {
   }
 
   if (editor_mode === 'html') {
-    const normalized = input.body.replace(/\r\n/g, '\n').trim();
-    const digest = createHash('sha256').update(normalized).digest('hex');
-    const html = REVIEWED_EDUCATION_HTML.has(digest)
-      ? input.body
-      : sanitizeCustomHtml(input.body).html;
+    const html = reviewedEducationEmail(input.body)?.html ?? sanitizeCustomHtml(input.body).html;
     if (!html.trim()) {
       throw new AppError('Custom HTML has no supported content after sanitization', 422);
     }
@@ -653,10 +646,16 @@ export async function previewTemplate(
   let html: string | null = null;
   let text: string;
   if (template.editor_mode !== 'simple' && template.html_body) {
-    html = substituteVariables(template.html_body, values, true);
+    const education =
+      template.editor_mode === 'html' ? reviewedEducationEmail(template.html_body) : null;
+    const source = education?.html ?? template.html_body;
+    const bodyValues = education ? educationGreetingValues(values, education.fallback) : values;
+    html = substituteVariables(source, bodyValues, true);
     text = substituteVariables(
-      template.text_body ?? emailHtmlToText(template.html_body),
-      values,
+      education
+        ? emailHtmlToText(source.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, ''))
+        : (template.text_body ?? emailHtmlToText(source)),
+      bodyValues,
       false,
     );
   } else {
