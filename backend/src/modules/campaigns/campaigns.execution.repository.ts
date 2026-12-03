@@ -809,6 +809,7 @@ export interface EnrollmentSummaryBucket {
   count: string;
   potential_remaining: string;
   unknown_timing: string;
+  legacy_pending: string;
 }
 
 /** Campaign-wide aggregates return at most one row per waiting reason. */
@@ -871,7 +872,9 @@ export async function summarizeEnrollmentStates(input: {
      SELECT reason, COUNT(*)::text AS count,
        COALESCE(SUM(CASE WHEN enrollment_status IN ('active', 'paused') AND lead_status = 'active'
          THEN GREATEST(total_steps - GREATEST(progress_steps, 0), 0) ELSE 0 END), 0)::text AS potential_remaining,
-       COUNT(*) FILTER (WHERE timing_unknown AND enrollment_status IN ('active', 'paused'))::text AS unknown_timing
+       COUNT(*) FILTER (WHERE timing_unknown AND enrollment_status IN ('active', 'paused'))::text AS unknown_timing,
+       COUNT(*) FILTER (WHERE sequence_snapshot_id IS NULL AND enrollment_status = 'active'
+         AND lead_status = 'active' AND total_steps > progress_steps)::text AS legacy_pending
      FROM classified GROUP BY reason`,
     [
       input.campaignId,

@@ -113,8 +113,8 @@ describe('getCampaignOperations', () => {
     ]);
     (getLeadByIdService as jest.Mock).mockResolvedValue({ business_name: 'Acme' });
     (summarizeEnrollmentStates as jest.Mock).mockResolvedValue([
-      { reason: null, count: '1', potential_remaining: '1', unknown_timing: '0' },
-      { reason: 'enrollment_paused', count: '1', potential_remaining: '2', unknown_timing: '0' },
+      { reason: null, count: '1', potential_remaining: '1', unknown_timing: '0', legacy_pending: '0' },
+      { reason: 'enrollment_paused', count: '1', potential_remaining: '2', unknown_timing: '0', legacy_pending: '0' },
     ]);
 
     const overview = await getCampaignOperations('camp-1', actor);
@@ -409,7 +409,7 @@ describe('getCampaignOperations campaign-wide totals', () => {
     (countAttentionItems as jest.Mock).mockResolvedValue({ failed: '0', uncertain: '0', scheduled: '5' });
     (countExecutionsByState as jest.Mock).mockResolvedValue([]);
     (summarizeEnrollmentStates as jest.Mock).mockResolvedValue([
-      { reason: 'sequence_delay', count: '120', potential_remaining: '310', unknown_timing: '0' },
+      { reason: 'sequence_delay', count: '120', potential_remaining: '310', unknown_timing: '0', legacy_pending: '0' },
     ]);
 
     const overview = await getCampaignOperations('camp-1', actor);

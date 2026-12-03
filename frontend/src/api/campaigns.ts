@@ -413,6 +413,7 @@ export interface CampaignOperations {
   status: CampaignStatus;
   timezone: string;
   durable: boolean;
+  scheduleAvailable?: boolean;
   nextActivity: OperationsNextActivity | null;
   scheduledCount: number;
   potentialRemaining: number;

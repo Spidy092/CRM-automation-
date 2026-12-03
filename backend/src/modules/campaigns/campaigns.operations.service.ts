@@ -63,6 +63,7 @@ export interface OperationsOverview {
   status: Campaign['status'];
   timezone: string;
   durable: boolean;
+  scheduleAvailable: boolean;
   nextActivity: OperationsNextActivity | null;
   scheduledCount: number;
   potentialRemaining: number;
@@ -304,9 +305,11 @@ export async function getCampaignOperations(
   const reasonCounts = new Map<WaitingReason, number>();
   let potentialRemaining = 0;
   let unknownTiming = 0;
+  let legacyPending = 0;
   for (const bucket of buckets) {
     potentialRemaining += Number(bucket.potential_remaining);
     unknownTiming += Number(bucket.unknown_timing);
+    legacyPending += Number(bucket.legacy_pending);
     if (bucket.reason) reasonCounts.set(bucket.reason, Number(bucket.count));
   }
 
@@ -335,6 +338,7 @@ export async function getCampaignOperations(
     status: campaign.status,
     timezone,
     durable,
+    scheduleAvailable: durable && legacyPending === 0,
     nextActivity,
     scheduledCount: parseInt(attention.scheduled, 10),
     potentialRemaining,

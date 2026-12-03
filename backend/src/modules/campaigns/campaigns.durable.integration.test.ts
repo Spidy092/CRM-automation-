@@ -1567,7 +1567,7 @@ describe('review regression: campaign-wide SQL aggregates', () => {
       campaignId, liveSteps: steps, campaignPaused: false, unavailableChannels: [],
       deferralReason: null, now: new Date().toISOString(),
     });
-    expect(summary[0]).toMatchObject({ count: '1', potential_remaining: '1' });
+    expect(summary[0]).toMatchObject({ count: '1', potential_remaining: '1', legacy_pending: '1' });
     expect(await execRepo.findCommittedSchedule(campaignId, 10)).toEqual([]);
   });
 

@@ -85,7 +85,7 @@ describe('OperationsOverview', () => {
     vi.mocked(apiClient.get).mockResolvedValue({
       data: {
         success: true,
-        data: makeOperations({ durable: false, nextActivity: null, scheduledCount: 0 }),
+        data: makeOperations({ durable: true, scheduleAvailable: false, nextActivity: null, scheduledCount: 0 }),
       },
     });
     renderWithProviders(<OperationsOverview campaignId="camp-1" />);

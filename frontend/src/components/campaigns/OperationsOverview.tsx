@@ -25,6 +25,7 @@ export function OperationsOverview({ campaignId }: Props) {
     dataUpdatedAt,
     isStale,
   } = useCampaignOperations(campaignId);
+  const scheduleAvailable = operations?.scheduleAvailable ?? operations?.durable;
 
   return (
     <Card aria-labelledby="operations-overview-title">
@@ -66,7 +67,7 @@ export function OperationsOverview({ campaignId }: Props) {
                 <div className="flex items-center gap-2 text-indigo-700">
                   <CalendarClock className="h-4 w-4" aria-hidden="true" />
                   <span className="text-sm font-medium">
-                    Next: Step {operations.nextActivity.stepNumber} · {operations.nextActivity.channel}
+                    {scheduleAvailable ? 'Next' : 'Next confirmed'}: Step {operations.nextActivity.stepNumber} · {operations.nextActivity.channel}
                   </span>
                 </div>
                 <div className="mt-1 text-lg font-semibold text-indigo-900">
@@ -79,11 +80,11 @@ export function OperationsOverview({ campaignId }: Props) {
             ) : (
               <EmptyState
                 icon={<Inbox className="h-6 w-6" />}
-                title={operations.durable ? 'No scheduled sends' : 'Schedule unavailable'}
+                title={scheduleAvailable ? 'No scheduled sends' : 'Schedule unavailable'}
                 description={
                   operations.status === 'paused'
                     ? 'The campaign is paused. Resume it to recompute scheduled sends.'
-                    : operations.durable
+                    : scheduleAvailable
                       ? 'Nothing is currently scheduled. New enrollments will appear here.'
                       : 'Legacy follow-ups can be queued without appearing here. The sent count shows recorded sends.'
                 }
@@ -97,9 +98,11 @@ export function OperationsOverview({ campaignId }: Props) {
                   <span className="text-sm font-medium">Scheduled</span>
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-slate-900">
-                  {operations.durable || operations.scheduledCount > 0 ? operations.scheduledCount : '—'}
+                  {scheduleAvailable || operations.scheduledCount > 0 ? operations.scheduledCount : '—'}
                 </div>
-                <div className="mt-1 text-xs text-slate-500">next-step sends</div>
+                <div className="mt-1 text-xs text-slate-500">
+                  {scheduleAvailable ? 'next-step sends' : 'confirmed next-step sends'}
+                </div>
               </div>
               <div className="rounded-xl border bg-slate-50 p-4">
                 <div className="flex items-center gap-2 text-slate-500">
