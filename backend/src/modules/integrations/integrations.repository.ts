@@ -36,6 +36,22 @@ export async function findCredentialsById(id: string): Promise<string | null> {
   return row?.encrypted_credentials ?? null;
 }
 
+export async function replaceIntegrationCredentials(
+  id: string,
+  previous: string,
+  encrypted: string,
+  actorId: string,
+): Promise<boolean> {
+  const row = await queryOne<{ id: string }>(
+    `UPDATE integrations
+     SET encrypted_credentials = $3, updated_by = $4, updated_at = NOW()
+     WHERE id = $1 AND encrypted_credentials = $2
+     RETURNING id`,
+    [id, previous, encrypted, actorId],
+  );
+  return Boolean(row);
+}
+
 export async function updateIntegration(
   id: string,
   fields: {

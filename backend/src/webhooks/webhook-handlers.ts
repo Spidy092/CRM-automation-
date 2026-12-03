@@ -9,6 +9,7 @@
  * webhook_events table.
  */
 import { pool, queryOne } from '../shared/utils/db';
+import { z } from 'zod';
 import { logger } from '../shared/utils/logger';
 import {
   cancelPendingOutreachJobs,
@@ -481,6 +482,13 @@ export async function handleTwilioStatus(payload: Record<string, unknown>): Prom
 
 // ── SendGrid ───────────────────────────────────────────────────────────────
 
+const sendGridEventSchema = z.object({
+  sg_message_id: z.string().min(1).max(512).optional(),
+  crm_outreach_log_id: z.string().uuid().optional().catch(undefined),
+  event: z.string(),
+  timestamp: z.number().int().positive().max(9_999_999_999).optional(),
+});
+
 /**
  * Handle SendGrid event webhook (array of events).
  * Events include: delivered, opened, clicked, bounced, dropped, unsubscribe.
@@ -492,14 +500,19 @@ export async function handleSendGridEvents(events: unknown[]): Promise<WebhookRe
 
   let updated = 0;
   for (const evt of events) {
-    const event = evt as Record<string, unknown>;
-    const sgMessageId = event.sg_message_id as string;
-    const eventName = event.event as string; // delivered, open, click, bounce, dropped
-
-    if (!sgMessageId || !eventName) continue;
+    const parsed = sendGridEventSchema.safeParse(evt);
+    if (!parsed.success) continue;
+    const {
+      sg_message_id: sgMessageId,
+      crm_outreach_log_id: logId,
+      event: eventName,
+      timestamp,
+    } = parsed.data;
+    if (!sgMessageId && !logId) continue;
 
     // SendGrid message IDs often include a dot-separated suffix
-    const externalId = sgMessageId.includes('.') ? sgMessageId.split('.')[0] : sgMessageId;
+    const externalId = sgMessageId?.split('.')[0] ?? null;
+    const legacyId = externalId && `sg:${externalId}`;
 
     let logStatus: string;
     let setClickedAt = false;
@@ -523,10 +536,15 @@ export async function handleSendGridEvents(events: unknown[]): Promise<WebhookRe
         {
           const optedOut = await pool.query<{ id: string }>(
             `UPDATE leads SET status = 'opted_out', updated_at = NOW()
-             WHERE id = (SELECT lead_id FROM outreach_logs WHERE external_msg_id = $1 LIMIT 1)
+             WHERE id = (
+               SELECT lead_id FROM outreach_logs
+               WHERE channel = 'email' AND (
+                 id = $2::uuid OR ($2::uuid IS NULL AND external_msg_id IN ($1, $3))
+               ) LIMIT 1
+             )
              AND deleted_at IS NULL
              RETURNING id`,
-            [`sg:${externalId}`],
+            [legacyId, logId ?? null, externalId],
           );
           for (const row of optedOut.rows) {
             await cancelPendingOutreachJobs({ leadId: row.id });
@@ -535,27 +553,30 @@ export async function handleSendGridEvents(events: unknown[]): Promise<WebhookRe
         logStatus = 'failed';
         break;
       default:
-        logStatus = eventName;
+        continue;
     }
 
-    // Forward-only status guard: prevent regression and never overwrite terminal states.
-    const clickedAtSet = setClickedAt ? ', clicked_at = NOW()' : '';
+    const eventAt = timestamp === undefined ? new Date() : new Date(timestamp * 1_000);
+    // Late delivery and open events still contribute to the funnel after status has advanced.
     const result = await pool.query(
       `UPDATE outreach_logs
-       SET status = $1, updated_at = NOW()${clickedAtSet}
-       WHERE external_msg_id = $2
-         AND status != $1
-         AND status NOT IN ('replied', 'failed', 'bounced')
-         AND CASE
-           WHEN $1 = 'sent'      THEN status IN ('queued')
-           WHEN $1 = 'delivered'  THEN status IN ('queued', 'sent')
-           WHEN $1 = 'opened'     THEN status IN ('queued', 'sent', 'delivered')
-           WHEN $1 = 'clicked'    THEN status IN ('queued', 'sent', 'delivered', 'opened')
-           WHEN $1 = 'replied'    THEN status IN ('queued', 'sent', 'delivered', 'opened', 'clicked')
-           ELSE true
-         END
+       SET status = CASE
+             WHEN status IN ('replied', 'failed', 'bounced') THEN status
+             WHEN $1 = 'failed' THEN 'failed'
+             WHEN $1 = 'delivered' AND status IN ('queued', 'sent') THEN 'delivered'
+             WHEN $1 = 'opened' AND status IN ('queued', 'sent', 'delivered') THEN 'opened'
+             WHEN $1 = 'clicked' AND status IN ('queued', 'sent', 'delivered', 'opened') THEN 'clicked'
+             ELSE status
+           END,
+           delivered_at = CASE WHEN $1 = 'delivered' THEN LEAST(delivered_at, $3::timestamptz) ELSE delivered_at END,
+           opened_at = CASE WHEN $1 = 'opened' THEN LEAST(opened_at, $3::timestamptz) ELSE opened_at END,
+           clicked_at = CASE WHEN $4::boolean THEN LEAST(clicked_at, $3::timestamptz) ELSE clicked_at END,
+           updated_at = NOW()
+       WHERE channel = 'email' AND (
+         id = $5::uuid OR ($5::uuid IS NULL AND external_msg_id IN ($2, $6))
+       )
        RETURNING lead_id`,
-      [logStatus, `sg:${externalId}`],
+      [logStatus, legacyId, eventAt, setClickedAt, logId ?? null, externalId],
     );
     if (result.rowCount && result.rowCount > 0) updated++;
   }

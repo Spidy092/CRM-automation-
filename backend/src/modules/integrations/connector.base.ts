@@ -138,7 +138,9 @@ export async function loggedFetch<T = unknown>(
       latency_ms: latencyMs,
       ...(opts.context ?? {}),
     });
-    const externalId = extractExternalId(data, opts.channel);
+    const externalId =
+      (opts.channel === 'sendgrid' && response.headers?.get('x-message-id')) ||
+      extractExternalId(data, opts.channel);
     return { ok: true, status: response.status, data: data as T, externalId, latencyMs };
   }
 

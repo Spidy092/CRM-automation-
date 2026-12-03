@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { wrap } from '../../shared/utils/asyncHandler';
 import { authenticate } from '../../shared/middleware/auth';
 import { authorize } from '../../shared/middleware/rbac';
-import { templateAttachmentUpload } from '../../shared/middleware/upload';
+import { metaWhatsAppHeaderUpload, templateAttachmentUpload } from '../../shared/middleware/upload';
 import {
   listTemplatesHandler,
   getTemplateHandler,
@@ -38,11 +38,13 @@ router.get(
 router.post(
   '/meta-whatsapp',
   authorize('admin', 'marketing'),
+  metaWhatsAppHeaderUpload,
   wrap(createManagedMetaTemplateHandler),
 );
 router.put(
   '/meta-whatsapp/:id',
   authorize('admin', 'marketing'),
+  metaWhatsAppHeaderUpload,
   wrap(updateManagedMetaTemplateHandler),
 );
 router.get('/:id', wrap(getTemplateHandler));

@@ -202,7 +202,12 @@ export async function updateOutreachLogStatus(
     externalMsgId: string;
   }>,
 ): Promise<OutreachLogRow> {
-  const sets: string[] = [`status = $1`];
+  // A delivery or engagement event can arrive before the send worker records acceptance.
+  const sets = [
+    status === 'sent'
+      ? "status = CASE WHEN status = 'queued' THEN $1 ELSE status END"
+      : 'status = $1',
+  ];
   const params: unknown[] = [status];
   let i = 2;
 
@@ -251,6 +256,34 @@ export async function findLogsByLead(leadId: string, limit: number): Promise<Out
     `SELECT ${LOG_COLS} FROM outreach_logs WHERE lead_id = $1 ORDER BY created_at DESC LIMIT $2`,
     [leadId, limit],
   );
+}
+
+export async function recordCampaignEmailMailboxEvent(
+  messageId: string,
+  recipient: string,
+  receivedAt: Date,
+  kind: 'delivery' | 'reply',
+): Promise<boolean> {
+  const row = await queryOne<{ id: string }>(
+    `UPDATE outreach_logs AS log
+     SET delivered_at = LEAST(log.delivered_at, $3::timestamptz),
+         replied_at = CASE WHEN $4 = 'reply' THEN LEAST(log.replied_at, $3::timestamptz)
+                           ELSE log.replied_at END,
+         status = CASE
+           WHEN $4 = 'reply' THEN 'replied'
+           WHEN log.status IN ('queued', 'sent') THEN 'delivered'
+           ELSE log.status
+         END,
+         updated_at = NOW()
+     FROM leads
+     WHERE log.lead_id = leads.id AND leads.deleted_at IS NULL AND lower(leads.email) = $2
+       AND log.campaign_id IS NOT NULL AND log.channel = 'email'
+       AND log.external_msg_id = $1 AND log.created_at <= $3::timestamptz
+       AND log.status NOT IN ('failed', 'bounced')
+     RETURNING log.id`,
+    [messageId, recipient, receivedAt, kind],
+  );
+  return Boolean(row);
 }
 
 // ── Tasks ──────────────────────────────────────────────────────────────────

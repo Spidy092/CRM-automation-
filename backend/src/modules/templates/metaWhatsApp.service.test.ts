@@ -1,0 +1,71 @@
+import {
+  getWhatsAppTemplateCredentials,
+  submitMetaWhatsAppTemplate,
+  uploadMetaWhatsAppHeaderSample,
+} from '../integrations/whatsapp/whatsapp.connector';
+import { createMetaTemplateSchema } from './metaWhatsApp.schema';
+import { createManagedMetaTemplate } from './metaWhatsApp.service';
+
+jest.mock('../integrations/whatsapp/whatsapp.connector');
+
+const credentials = {
+  appId: '12345',
+  businessAccountId: '23456',
+  phoneNumberId: '34567',
+  apiVersion: 'v20.0',
+  apiToken: 'test-token',
+};
+const data = {
+  name: 'school_information',
+  category: 'MARKETING',
+  language: 'en_US',
+  headerFormat: 'DOCUMENT',
+  body: 'See our guide to school websites.',
+  buttons: [
+    { type: 'URL', text: 'Visit website', url: 'https://example.com' },
+    { type: 'QUICK_REPLY', text: 'Send details' },
+  ],
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(getWhatsAppTemplateCredentials).mockResolvedValue(credentials);
+  jest.mocked(uploadMetaWhatsAppHeaderSample).mockResolvedValue('sample-handle');
+});
+
+it('uploads the PDF sample and submits the header and buttons for review', async () => {
+  const buffer = Buffer.from('%PDF-example');
+  await createManagedMetaTemplate(createMetaTemplateSchema.parse(data), {
+    mimetype: 'application/pdf', buffer, size: buffer.length,
+  } as Express.Multer.File);
+
+  expect(uploadMetaWhatsAppHeaderSample).toHaveBeenCalledWith(credentials, {
+    bytes: buffer, mime: 'application/pdf', name: 'header-sample.pdf',
+  });
+  expect(submitMetaWhatsAppTemplate).toHaveBeenCalledWith(credentials, {
+    name: data.name,
+    category: data.category,
+    language: data.language,
+    components: [
+      { type: 'HEADER', format: 'DOCUMENT', example: { header_handle: ['sample-handle'] } },
+      { type: 'BODY', text: data.body },
+      { type: 'BUTTONS', buttons: data.buttons },
+    ],
+  });
+});
+
+it('rejects a spoofed file before making any request to Meta', async () => {
+  const buffer = Buffer.from('plaintext');
+  await expect(createManagedMetaTemplate(createMetaTemplateSchema.parse(data), {
+    mimetype: 'application/pdf', buffer, size: buffer.length,
+  } as Express.Multer.File)).rejects.toThrow('Choose a valid sample file');
+  expect(uploadMetaWhatsAppHeaderSample).not.toHaveBeenCalled();
+  expect(submitMetaWhatsAppTemplate).not.toHaveBeenCalled();
+});
+
+it('rejects interleaved quick replies and call-to-action buttons', () => {
+  expect(createMetaTemplateSchema.safeParse({
+    ...data,
+    buttons: [...data.buttons, { type: 'PHONE_NUMBER', text: 'Call', phone_number: '+12025550123' }],
+  }).success).toBe(false);
+});

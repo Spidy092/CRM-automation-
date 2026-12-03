@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { sendSuccess } from '../../shared/utils/response';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { decodeCursor } from '../../shared/utils/pagination';
@@ -33,16 +34,29 @@ export async function listManagedMetaTemplatesHandler(_req: Request, res: Respon
 }
 
 export async function createManagedMetaTemplateHandler(req: Request, res: Response): Promise<void> {
-  const input = createMetaTemplateSchema.parse(req.body);
-  const result = await createManagedMetaTemplate(input);
+  const input = createMetaTemplateSchema.parse(metaTemplateRequestBody(req));
+  const result = await createManagedMetaTemplate(input, req.file);
   sendSuccess(res, result, 201);
 }
 
 export async function updateManagedMetaTemplateHandler(req: Request, res: Response): Promise<void> {
   const id = metaTemplateId.parse(req.params.id);
-  const input = metaTemplateContentSchema.parse(req.body);
-  const result = await updateManagedMetaTemplate(id, input);
+  const input = metaTemplateContentSchema.parse(metaTemplateRequestBody(req));
+  const result = await updateManagedMetaTemplate(id, input, req.file);
   sendSuccess(res, result);
+}
+
+function metaTemplateRequestBody(req: Request): unknown {
+  if (!req.is('multipart/form-data')) return req.body;
+  const { template } = z
+    .object({ template: z.string().max(32_768) })
+    .strict()
+    .parse(req.body);
+  try {
+    return JSON.parse(template);
+  } catch {
+    throw new AppError('Invalid Meta template form data.', 400);
+  }
 }
 
 function actorFromReq(req: Request): TemplateActor {

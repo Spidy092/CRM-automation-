@@ -185,6 +185,7 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
         try {
           const r = await sendgrid.sendEmail({
             leadId: input.leadId,
+            logId: input.logId,
             campaignId: input.campaignId,
             to: input.destination,
             subject: input.subject ?? '(no subject)',

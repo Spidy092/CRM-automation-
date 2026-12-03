@@ -175,6 +175,7 @@ export function useCampaignStats(id: string) {
       return response.data.data;
     },
     enabled: !!id,
+    refetchInterval: 15_000,
   });
 }
 
@@ -198,6 +199,7 @@ export function useCampaignStepStats(id: string) {
       return response.data.data ?? [];
     },
     enabled: !!id,
+    refetchInterval: 15_000,
   });
 }
 

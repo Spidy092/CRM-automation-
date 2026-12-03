@@ -11,6 +11,7 @@ export const CREDENTIAL_FIELDS: Record<string, FieldDef[]> = {
   whatsapp: [
     { key: 'phoneNumberId', label: 'Phone Number ID', placeholder: '12345678901234' },
     { key: 'businessAccountId', label: 'Meta business account ID', helpText: 'Optional. Use the account that owns the approved WhatsApp templates you want to show in Quick Response.' },
+    { key: 'appId', label: 'Meta App ID', helpText: 'Required to submit template header samples to Meta.' },
     { key: 'apiToken', label: 'API Token', type: 'password', placeholder: 'EAAG...' },
     { key: 'apiVersion', label: 'API Version', placeholder: 'v20.0' },
     { key: 'appSecret', label: 'App Secret (for webhook verification)', type: 'password' },
@@ -32,6 +33,9 @@ export const CREDENTIAL_FIELDS: Record<string, FieldDef[]> = {
     { key: 'pass', label: 'Password', type: 'password' },
     { key: 'fromEmail', label: 'From Email', placeholder: 'outreach@example.com' },
     { key: 'fromName', label: 'From Name', placeholder: 'My Company' },
+    { key: 'gmailReplyMailbox', label: 'Gmail reply mailbox', helpText: 'Optional. Gmail account that receives campaign replies.' },
+    { key: 'gmailClientId', label: 'Google OAuth client ID' },
+    { key: 'gmailClientSecret', label: 'Google OAuth client secret', type: 'password' },
   ],
   google_ads: [
     { key: 'developerToken', label: 'Developer Token', type: 'password' },

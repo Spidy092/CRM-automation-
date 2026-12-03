@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { apiClient } from '@/api/client';
 import { renderWithProviders } from '@/lib/test-utils';
@@ -43,4 +44,42 @@ it('creates a template and resubmits an edited rejected template', async () => {
   await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith('/templates/meta-whatsapp/12345', {
     body: 'Your order is ready.', header: '', footer: '',
   }));
+});
+
+it('submits a media sample and the selected call-to-action and quick-reply buttons', async () => {
+  vi.clearAllMocks();
+  vi.mocked(apiClient.get).mockResolvedValue({ data: { data: [] } });
+  vi.mocked(apiClient.post).mockResolvedValue({});
+  renderWithProviders(<MetaWhatsAppTemplates />);
+
+  await screen.findByText('No templates in this Meta account.');
+  fireEvent.click(screen.getByRole('button', { name: 'New Meta template' }));
+  fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'school_video' } });
+  fireEvent.change(screen.getByLabelText('Header format'), { target: { value: 'VIDEO' } });
+  const sample = new File(['video'], 'sample.mp4', { type: 'video/mp4' });
+  await userEvent.upload(screen.getByLabelText(/Sample video for Meta review/), sample);
+  fireEvent.change(screen.getByLabelText('Message body'), { target: { value: 'Watch our video.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add button' }));
+  fireEvent.change(screen.getByLabelText('Button label'), { target: { value: 'View website' } });
+  fireEvent.change(screen.getByLabelText('Website URL'), { target: { value: 'https://example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add button' }));
+  fireEvent.change(screen.getAllByLabelText('Button type')[1], { target: { value: 'QUICK_REPLY' } });
+  fireEvent.change(screen.getAllByLabelText('Button label')[1], { target: { value: 'More info' } });
+  const formElement = screen.getByRole('button', { name: 'Submit to Meta' }).closest('form')!;
+  fireEvent.submit(formElement);
+
+  await waitFor(() => {
+    expect(screen.queryAllByRole('alert').map((alert) => alert.textContent)).toEqual([]);
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+  });
+  const [url, form] = vi.mocked(apiClient.post).mock.calls[0];
+  expect(url).toBe('/templates/meta-whatsapp');
+  expect((form as FormData).get('file')).toEqual(sample);
+  expect(JSON.parse(String((form as FormData).get('template')))).toMatchObject({
+    headerFormat: 'VIDEO',
+    buttons: [
+      { type: 'URL', text: 'View website', url: 'https://example.com' },
+      { type: 'QUICK_REPLY', text: 'More info' },
+    ],
+  });
 });

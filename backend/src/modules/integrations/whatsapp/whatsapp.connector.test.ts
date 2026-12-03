@@ -22,6 +22,7 @@ import {
   sendMessage,
   submitMetaWhatsAppTemplate,
   testConnection,
+  uploadMetaWhatsAppHeaderSample,
 } from './whatsapp.connector';
 import { findByName, findCredentialsById } from '../integrations.repository';
 import { decryptJson } from '../../../shared/utils/encryption';
@@ -71,6 +72,26 @@ describe('submit Meta templates', () => {
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ components }) }),
       { channel: 'whatsapp' },
     );
+  });
+
+  it('uploads a header sample to the app session and returns the media handle', async () => {
+    mockLoggedFetch
+      .mockResolvedValueOnce({ ok: true, data: { id: 'upload:example?sig=abc' } })
+      .mockResolvedValueOnce({ ok: true, data: { h: '4::media-handle' } });
+    const bytes = Buffer.from('%PDF-example');
+    await expect(uploadMetaWhatsAppHeaderSample({ ...credentials, appId: '34567' }, {
+      bytes, mime: 'application/pdf', name: 'header-sample.pdf',
+    })).resolves.toBe('4::media-handle');
+
+    const url = new URL(mockLoggedFetch.mock.calls[0][0]);
+    expect(url.pathname).toBe('/v20.0/34567/uploads');
+    expect(url.searchParams.get('file_length')).toBe(String(bytes.length));
+    expect(url.searchParams.get('file_type')).toBe('application/pdf');
+    expect(mockLoggedFetch.mock.calls[1][0]).toBe('https://graph.facebook.com/v20.0/upload:example?sig=abc');
+    expect(mockLoggedFetch.mock.calls[1][1]).toEqual(expect.objectContaining({
+      headers: expect.objectContaining({ file_offset: '0' }),
+      body: new Uint8Array(bytes),
+    }));
   });
 });
 

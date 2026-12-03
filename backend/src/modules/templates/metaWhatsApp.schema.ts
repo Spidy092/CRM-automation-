@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import { whatsAppTemplateButtons } from '../integrations/whatsapp/whatsapp-template-buttons';
 
 export const metaTemplateId = z.string().regex(/^\d{1,30}$/);
+export const metaMediaFormat = z.enum(['IMAGE', 'DOCUMENT', 'VIDEO']);
+export type MetaMediaFormat = z.infer<typeof metaMediaFormat>;
 const fixedText = (max: number) =>
   z
     .string()
@@ -13,8 +16,10 @@ const fixedText = (max: number) =>
 export const metaTemplateContentSchema = z
   .object({
     header: fixedText(60).optional(),
+    headerFormat: metaMediaFormat.optional(),
     body: fixedText(1024).refine(Boolean, 'Enter the template body.'),
     footer: fixedText(60).optional(),
+    buttons: whatsAppTemplateButtons.optional(),
   })
   .strict();
 
