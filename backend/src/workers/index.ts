@@ -26,6 +26,7 @@ import { startOutboxScheduler, startOutboxWorker } from './outbox.worker';
 import { startCampaignRecoveryScheduler } from './campaignRecovery.worker';
 import { workflowAutomationEnabled } from '../modules/workflows/workflow.config';
 import { startFollowUpNotificationScheduler } from './followUpNotifications.scheduler';
+import { startGmailMetricsScheduler } from './gmailMetrics.scheduler';
 
 /**
  * CRM Worker Process
@@ -93,6 +94,7 @@ async function startWorkers(): Promise<void> {
   startOutboxScheduler();
   startCampaignRecoveryScheduler();
   startFollowUpNotificationScheduler();
+  startGmailMetricsScheduler();
 
   logger.info('Worker process started — listening for jobs', {
     queues: [

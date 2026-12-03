@@ -18,6 +18,7 @@ import { AppError } from '../../../shared/middleware/errorHandler';
 import { findByName } from '../integrations.repository';
 import { findCredentialsById } from '../integrations.repository';
 import { loggedFetch, type ConnectorResult } from '../connector.base';
+import { whatsAppTemplateButtons } from './whatsapp-template-buttons';
 
 export const WHATSAPP_PROVIDER_NAME = 'whatsapp';
 
@@ -25,6 +26,7 @@ export const whatsappCredentialsSchema = z
   .object({
     phoneNumberId: z.string().min(1, 'phoneNumberId is required'),
     businessAccountId: z.string().regex(/^\d+$/).optional(),
+    appId: z.string().regex(/^\d+$/).optional(),
     apiToken: z.string().min(1, 'apiToken is required'),
     apiVersion: z.string().default('v20.0'),
     /** Optional app secret used to verify inbound webhook HMAC-SHA256 signatures. */
@@ -193,6 +195,7 @@ const templatePageSchema = z.object({
           type: z.string(),
           format: z.string().optional(),
           text: z.string().optional(),
+          buttons: z.unknown().optional(),
         }),
       ),
     }),
@@ -272,17 +275,26 @@ export async function readMetaWhatsAppCatalog(
   }
 }
 
-export function isFixedTextMetaTemplate(template: MetaTemplate): boolean {
+export function isFixedTextMetaTemplate(template: MetaTemplate, allowMedia = false): boolean {
   const types = new Set(template.components.map(({ type }) => type));
   return (
     types.has('BODY') &&
     types.size === template.components.length &&
-    template.components.every(
-      ({ type, format, text }) =>
+    template.components.every(({ type, format, text, buttons }) => {
+      if (type === 'BUTTONS') return whatsAppTemplateButtons.safeParse(buttons).success;
+      if (
+        allowMedia &&
+        type === 'HEADER' &&
+        ['IMAGE', 'DOCUMENT', 'VIDEO'].includes(format ?? '')
+      ) {
+        return true;
+      }
+      return (
         (type === 'BODY' || type === 'FOOTER' || (type === 'HEADER' && format === 'TEXT')) &&
         !!text &&
-        !text.includes('{{'),
-    )
+        !text.includes('{{')
+      );
+    })
   );
 }
 
@@ -295,13 +307,70 @@ export async function listApprovedWhatsAppTemplates(
       (template) =>
         template.status === 'APPROVED' &&
         (!name || template.name === name) &&
-        isFixedTextMetaTemplate(template),
+        isFixedTextMetaTemplate(template) &&
+        !template.components.some(({ buttons }) => {
+          const result = whatsAppTemplateButtons.safeParse(buttons);
+          return result.success && result.data.some(({ type }) => type === 'QUICK_REPLY');
+        }),
     )
     .map(({ name, language, components }) => ({
       name,
       language,
-      body: components.map(({ text }) => text).join('\n'),
+      body: components.flatMap(({ text }) => (text ? [text] : [])).join('\n'),
     }));
+}
+
+export async function uploadMetaWhatsAppHeaderSample(
+  creds: WhatsappCredentials,
+  file: { bytes: Buffer; mime: string; name: string },
+): Promise<string> {
+  if (!creds.appId) {
+    throw new AppError(
+      'Set the Meta App ID in WhatsApp Cloud API settings to upload header samples.',
+      422,
+    );
+  }
+  const graph = `https://graph.facebook.com/${creds.apiVersion}`;
+  const params = new URLSearchParams({
+    file_name: file.name,
+    file_length: String(file.bytes.length),
+    file_type: file.mime,
+  });
+  const session = await loggedFetch(
+    `${graph}/${creds.appId}/uploads?${params.toString()}`,
+    { method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${creds.apiToken}` } },
+    { channel: 'whatsapp' },
+  );
+  const id = z
+    .object({
+      id: z
+        .string()
+        .max(4096)
+        .regex(/^upload:[A-Za-z0-9_=+-]+(?:\?sig=[A-Za-z0-9_.=:+/%-]+)?$/),
+    })
+    .safeParse(session.ok && session.data);
+  if (!id.success) throw new AppError('Meta could not start the header sample upload.', 502);
+  // The upload ID may include a signature query. Its validated prefix keeps the request on Graph.
+  const uploaded = await loggedFetch(
+    `${graph}/${id.data.id}`,
+    {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        authorization: `OAuth ${creds.apiToken}`,
+        file_offset: '0',
+        'content-type': 'application/octet-stream',
+      },
+      body: new Uint8Array(file.bytes),
+      signal: AbortSignal.timeout(25_000),
+    },
+    { channel: 'whatsapp', timeoutMs: 25_000 },
+  );
+  const handle = z
+    .object({ h: z.string().min(1).max(4096) })
+    .safeParse(uploaded.ok && uploaded.data);
+  if (!handle.success) throw new AppError('Meta could not accept the header sample file.', 502);
+  return handle.data.h;
 }
 
 export async function submitMetaWhatsAppTemplate(

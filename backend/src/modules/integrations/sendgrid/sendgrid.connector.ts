@@ -47,6 +47,7 @@ export interface SendEmailAttachment {
 
 export interface SendEmailInput {
   leadId: string;
+  logId?: string;
   campaignId?: string | null;
   to: string;
   subject: string;
@@ -130,7 +131,12 @@ export async function sendEmail(input: SendEmailInput): Promise<ConnectorResult<
   }
 
   const body = {
-    personalizations: [{ to: [{ email: input.to }] }],
+    personalizations: [
+      {
+        to: [{ email: input.to }],
+        ...(input.logId && { custom_args: { crm_outreach_log_id: input.logId } }),
+      },
+    ],
     from: { email: input.fromEmail ?? creds.fromEmail, name: input.fromName ?? creds.fromName },
     subject: input.subject,
     content: [

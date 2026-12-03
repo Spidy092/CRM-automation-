@@ -35,6 +35,17 @@ export const smtpCredentialsSchema = z
     pass: z.string().min(1, 'pass is required'),
     fromEmail: z.string().email('fromEmail must be a valid email'),
     fromName: z.string().max(120).optional(),
+    gmailReplyMailbox: z.string().email().optional(),
+    gmailClientId: z.string().max(256).optional(),
+    gmailClientSecret: z.string().max(512).optional(),
+    gmailConnection: z
+      .object({
+        mailbox: z.string().email(),
+        clientId: z.string(),
+        refreshToken: z.string().min(1),
+        initialHistoryId: z.string().regex(/^\d+$/),
+      })
+      .optional(),
   })
   .strict();
 

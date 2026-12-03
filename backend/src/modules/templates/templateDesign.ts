@@ -29,6 +29,7 @@
 
 import { z } from 'zod';
 import { AppError } from '../../shared/middleware/errorHandler';
+import { educationGreetingValues, reviewedEducationEmail } from './educationEmail';
 
 // ── Variable catalog ─────────────────────────────────────────────────────────
 // Mirrors the fallback vocabulary in `outreach.prompt.ts performFallback`
@@ -827,7 +828,7 @@ export interface MinimalLeadForVariables {
  * substitution. Mirrors the fallback vocabulary in `outreach.prompt.ts`.
  */
 export function leadToVariableValues(lead: MinimalLeadForVariables): Record<string, string> {
-  const firstName = lead.contact_name?.split(' ')[0] || lead.contact_name;
+  const firstName = lead.contact_name?.trim().split(/\s+/)[0] ?? '';
   return {
     business_name: lead.business_name,
     company_name: lead.business_name,
@@ -867,6 +868,10 @@ export function resolveEmailPayload(
     ? substituteVariables(template.subject, values, false)
     : (template.subject ?? null);
   if (template.editor_mode !== 'simple' && template.html_body) {
+    const education =
+      template.editor_mode === 'html' ? reviewedEducationEmail(template.html_body) : null;
+    const html = education?.html ?? template.html_body;
+    const bodyValues = education ? educationGreetingValues(values, education.fallback) : values;
     if (/\{\{\s*unsubscribe_link\s*\}\}/.test(template.html_body)) {
       try {
         const url = new URL(values.unsubscribe_link ?? '');
@@ -880,10 +885,12 @@ export function resolveEmailPayload(
       }
     }
     return {
-      html: substituteVariables(template.html_body, values, true),
+      html: substituteVariables(html, bodyValues, true),
       text: substituteVariables(
-        template.text_body ?? emailHtmlToText(template.html_body),
-        values,
+        education
+          ? emailHtmlToText(html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, ''))
+          : (template.text_body ?? emailHtmlToText(html)),
+        bodyValues,
         false,
       ),
       subject,

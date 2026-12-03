@@ -1,4 +1,6 @@
+import type { RequestHandler } from 'express';
 import multer from 'multer';
+import { AppError } from './errorHandler';
 
 /**
  * In-memory file upload for lead CSV/XLSX imports.
@@ -28,6 +30,27 @@ export const templateAttachmentUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: ATTACHMENT_MAX_BYTES },
 });
+
+const uploadMetaSample = multer({
+  storage,
+  limits: { fileSize: MAX_BYTES, files: 1, fields: 1, fieldSize: 32_768 },
+}).single('file');
+
+export const metaWhatsAppHeaderUpload: RequestHandler = (req, res, next) => {
+  uploadMetaSample(req, res, (error?: unknown) => {
+    if (error instanceof multer.MulterError) {
+      const tooLarge = error.code === 'LIMIT_FILE_SIZE';
+      next(
+        new AppError(
+          tooLarge ? 'Header samples must be 10 MB or smaller.' : 'Invalid header sample upload.',
+          tooLarge ? 413 : 400,
+        ),
+      );
+      return;
+    }
+    next(error);
+  });
+};
 
 /**
  * In-memory upload for the standalone Files library — reusable files any

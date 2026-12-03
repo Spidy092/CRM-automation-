@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useIntegrations,
@@ -7,6 +7,9 @@ import {
   bulkTestIntegrations,
 } from '@/api/integrations';
 import type { Integration, BulkTestResult } from '@/api/integrations';
+import { apiClient, type ApiResponse } from '@/api/client';
+import { getApiErrorMessage } from '@/lib/apiError';
+import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -338,6 +341,43 @@ export function IntegrationsPage() {
   const [wizardIntegration, setWizardIntegration] = useState<Integration | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('All');
+  const isAdmin = useAuthStore((state) => state.user?.role === 'admin');
+  const [connectingGmail, setConnectingGmail] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    if (!state || !/^[a-f0-9]{64}$/.test(state)) return;
+    url.searchParams.delete('code');
+    url.searchParams.delete('state');
+    url.searchParams.delete('scope');
+    url.searchParams.delete('authuser');
+    url.searchParams.delete('prompt');
+    url.searchParams.delete('error');
+    window.history.replaceState(window.history.state, '', url.toString());
+    if (!code) {
+      showToast('Google did not authorize Gmail access.', 'error');
+      return;
+    }
+    setConnectingGmail(true);
+    void apiClient.post('/integrations/gmail-metrics/complete', { code, state })
+      .then(() => showToast('Gmail campaign tracking is connected.', 'success'))
+      .catch((error: unknown) => showToast(getApiErrorMessage(error, 'Could not connect Gmail.'), 'error'))
+      .finally(() => setConnectingGmail(false));
+  }, [isAdmin, showToast]);
+
+  async function connectGmail(): Promise<void> {
+    setConnectingGmail(true);
+    try {
+      const { data } = await apiClient.post<ApiResponse<{ url: string }>>('/integrations/gmail-metrics/authorize');
+      window.location.assign(data.data.url);
+    } catch (error) {
+      showToast(getApiErrorMessage(error, 'Could not start Gmail consent.'), 'error');
+      setConnectingGmail(false);
+    }
+  }
 
   const list = useMemo(() => integrations ?? [], [integrations]);
 
@@ -426,6 +466,11 @@ export function IntegrationsPage() {
       ) : (
         <div className="space-y-4">
           <HealthSummary integrations={list} />
+          {isAdmin && list.some((integration) => integration.name === 'smtp' && integration.is_enabled) && (
+            <Button variant="outline" size="sm" disabled={connectingGmail} onClick={() => void connectGmail()}>
+              {connectingGmail ? 'Connecting Gmail…' : 'Connect Gmail for campaign replies'}
+            </Button>
+          )}
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative w-full sm:max-w-xs">

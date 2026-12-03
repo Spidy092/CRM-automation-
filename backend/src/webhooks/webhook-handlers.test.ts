@@ -360,6 +360,25 @@ describe('handleSendGridEvents', () => {
     expect(mockQuery).toHaveBeenCalledWith(expect.anything(), expect.arrayContaining(['opened']));
   });
 
+  it('records the event timestamps and prefers the CRM log ID sent with the email', async () => {
+    const logId = 'f733e957-af9e-4c60-be4c-9c0315c53f78';
+    mockQuery.mockResolvedValue({ rowCount: 1, rows: [] });
+    await handleSendGridEvents([
+      { event: 'open', crm_outreach_log_id: logId, timestamp: 1_790_000_015 },
+      { event: 'delivered', crm_outreach_log_id: logId, timestamp: 1_790_000_010 },
+      { event: 'processed', crm_outreach_log_id: logId, timestamp: 1_790_000_009 },
+    ]);
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+    expect(mockQuery).toHaveBeenNthCalledWith(
+      1, expect.stringContaining('LEAST(opened_at, $3::timestamptz)'),
+      ['opened', null, new Date(1_790_000_015_000), false, logId, null],
+    );
+    expect(mockQuery).toHaveBeenNthCalledWith(
+      2, expect.stringContaining('LEAST(delivered_at, $3::timestamptz)'),
+      ['delivered', null, new Date(1_790_000_010_000), false, logId, null],
+    );
+  });
+
   it('marks lead opted_out on unsubscribe event', async () => {
     // First query: UPDATE outreach_logs, second query: UPDATE leads
     mockQuery

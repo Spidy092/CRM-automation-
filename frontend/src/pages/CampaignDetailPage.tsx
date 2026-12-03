@@ -416,7 +416,9 @@ export function CampaignDetailPage() {
                   </div>
                   <div className="mt-2 text-2xl font-semibold text-purple-900">{stats.opened}</div>
                   <div className="text-xs text-purple-500 mt-1">
-                    {stats.delivered > 0 ? Math.round((stats.opened / stats.delivered) * 100) : 0}% of delivered
+                    {stats.sent > 0
+                      ? `${Math.round((stats.opened / stats.sent) * 100)}% of sent`
+                      : 'No messages sent'}
                   </div>
                 </div>
 
@@ -427,7 +429,9 @@ export function CampaignDetailPage() {
                   </div>
                   <div className="mt-2 text-2xl font-semibold text-green-900">{stats.replied}</div>
                   <div className="text-xs text-green-500 mt-1">
-                    {stats.delivered > 0 ? Math.round((stats.replied / stats.delivered) * 100) : 0}% of delivered
+                    {stats.sent > 0
+                      ? `${Math.round((stats.replied / stats.sent) * 100)}% of sent`
+                      : 'No messages sent'}
                   </div>
                 </div>
 

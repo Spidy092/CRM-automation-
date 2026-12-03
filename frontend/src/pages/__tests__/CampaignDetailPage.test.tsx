@@ -150,9 +150,9 @@ describe('CampaignDetailPage', () => {
     renderWithProviders(<CampaignDetailPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('71% of delivered')).toBeInTheDocument(); // 5/7 = 71%
+      expect(screen.getByText('63% of sent')).toBeInTheDocument(); // 5 of 8
     });
-    expect(screen.getByText('29% of delivered')).toBeInTheDocument(); // 2/7 = 29%
+    expect(screen.getByText('25% of sent')).toBeInTheDocument(); // 2 of 8
   });
 
   it('shows sequence funnel table when step stats are available', async () => {

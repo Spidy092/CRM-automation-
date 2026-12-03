@@ -54,6 +54,7 @@ import { listApprovedWhatsAppTemplates } from '../integrations/whatsapp/whatsapp
 import { createOutreachUnsubscribeUrl } from './unsubscribe.service';
 
 export { listApprovedWhatsAppTemplates };
+export { recordCampaignEmailMailboxEvent } from './outreach.repository';
 
 function toSequenceResponse(row: SequenceRow) {
   return { ...row };
