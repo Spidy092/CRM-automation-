@@ -438,6 +438,7 @@ export function useCampaignOperations(id: string) {
       return response.data.data;
     },
     enabled: !!id,
+    staleTime: OPERATIONS_REFRESH_MS,
     refetchInterval: OPERATIONS_REFRESH_MS,
     refetchIntervalInBackground: false,
   });

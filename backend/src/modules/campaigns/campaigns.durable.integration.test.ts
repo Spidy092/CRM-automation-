@@ -1548,6 +1548,29 @@ describe('review regression: deferred due time', () => {
 });
 
 describe('review regression: campaign-wide SQL aggregates', () => {
+  it('counts legacy sent steps once and does not report a schedule from the send log', async () => {
+    const campaignId = await seedCampaign();
+    const leadId = await seedLead();
+    const steps = twoSteps(await seedTemplate(), await seedTemplate());
+    await execRepo.upsertEnrollmentState(campaignId, leadId, {});
+    await pool.query(
+      `INSERT INTO outreach_logs (lead_id, campaign_id, channel, step_number, status, sent_at)
+       VALUES ($1, $2, 'email', 1, 'sent', NOW()),
+              ($1, $2, 'email', 1, 'opened', NOW()),
+              ($1, $2, 'email', 2, 'failed', NULL)`,
+      [leadId, campaignId],
+    );
+    const page = await execRepo.findEnrollmentsPage(campaignId, { limit: 10 });
+    expect(page.rows).toHaveLength(1);
+    expect(page.rows[0]).toMatchObject({ completed_steps: 1, next_due_at: null });
+    const summary = await execRepo.summarizeEnrollmentStates({
+      campaignId, liveSteps: steps, campaignPaused: false, unavailableChannels: [],
+      deferralReason: null, now: new Date().toISOString(),
+    });
+    expect(summary[0]).toMatchObject({ count: '1', potential_remaining: '1' });
+    expect(await execRepo.findCommittedSchedule(campaignId, 10)).toEqual([]);
+  });
+
   it('counts every enrollment using its pinned snapshot and returns only reason buckets', async () => {
     const campaignId = await seedCampaign();
     const sequenceId = randomUUID();

@@ -122,7 +122,7 @@ describe('SchedulePanel', () => {
     renderWithProviders(<SchedulePanel campaignId="camp-1" />);
 
     await waitFor(() => {
-      expect(screen.getByText('Nothing scheduled')).toBeInTheDocument();
+      expect(screen.getByText('No schedule records')).toBeInTheDocument();
     });
   });
 

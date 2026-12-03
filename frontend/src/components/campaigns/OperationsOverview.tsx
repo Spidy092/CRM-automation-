@@ -79,13 +79,13 @@ export function OperationsOverview({ campaignId }: Props) {
             ) : (
               <EmptyState
                 icon={<Inbox className="h-6 w-6" />}
-                title="No scheduled sends"
+                title={operations.durable ? 'No scheduled sends' : 'Schedule unavailable'}
                 description={
                   operations.status === 'paused'
                     ? 'The campaign is paused. Resume it to recompute scheduled sends.'
                     : operations.durable
                       ? 'Nothing is currently scheduled. New enrollments will appear here.'
-                      : 'Scheduling details appear after the durable scheduling upgrade. Counts below still reflect recorded sends.'
+                      : 'Legacy follow-ups can be queued without appearing here. The sent count shows recorded sends.'
                 }
               />
             )}
@@ -97,7 +97,7 @@ export function OperationsOverview({ campaignId }: Props) {
                   <span className="text-sm font-medium">Scheduled</span>
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-slate-900">
-                  {operations.scheduledCount}
+                  {operations.durable || operations.scheduledCount > 0 ? operations.scheduledCount : '—'}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">next-step sends</div>
               </div>

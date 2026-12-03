@@ -535,7 +535,8 @@ export async function getCampaignEnrollments(
       contactName: row.contact_name,
       leadStatus: row.lead_status,
       enrollmentStatus: row.enrollment_status,
-      completedSteps: row.completed_steps,
+      completedSteps:
+        rowTotal === null ? row.completed_steps : Math.min(row.completed_steps, rowTotal),
       totalSteps: rowTotal,
       nextAction:
         !terminal && row.next_step_number != null && nextChannel
