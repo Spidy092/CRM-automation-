@@ -16,7 +16,13 @@ jest.mock('../connector.base', () => ({
   loggedFetch: jest.fn(),
 }));
 
-import { listApprovedWhatsAppTemplates, loadCredentials, sendMessage, testConnection } from './whatsapp.connector';
+import {
+  listApprovedWhatsAppTemplates,
+  loadCredentials,
+  sendMessage,
+  submitMetaWhatsAppTemplate,
+  testConnection,
+} from './whatsapp.connector';
 import { findByName, findCredentialsById } from '../integrations.repository';
 import { decryptJson } from '../../../shared/utils/encryption';
 import { loggedFetch } from '../connector.base';
@@ -36,6 +42,37 @@ function primeValidCreds() {
 }
 
 beforeEach(() => jest.clearAllMocks());
+
+describe('submit Meta templates', () => {
+  const credentials = { ...VALID, businessAccountId: '12345' };
+  const components = [{ type: 'BODY', text: 'Test template' }];
+
+  it('submits a new template to the configured Meta business account', async () => {
+    mockLoggedFetch.mockResolvedValueOnce({ ok: true, data: { id: '23456', status: 'PENDING' } });
+    const payload = { name: 'test_template', language: 'en_US', category: 'UTILITY', components };
+    await expect(submitMetaWhatsAppTemplate(credentials, payload)).resolves.toEqual({
+      id: '23456',
+      status: 'PENDING',
+    });
+    expect(mockLoggedFetch).toHaveBeenCalledWith(
+      'https://graph.facebook.com/v20.0/12345/message_templates',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(payload) }),
+      { channel: 'whatsapp' },
+    );
+  });
+
+  it('edits a template using its Meta template ID', async () => {
+    mockLoggedFetch.mockResolvedValueOnce({ ok: true, data: { success: true } });
+    await expect(submitMetaWhatsAppTemplate(credentials, { components }, '23456')).resolves.toEqual({
+      id: '23456',
+    });
+    expect(mockLoggedFetch).toHaveBeenCalledWith(
+      'https://graph.facebook.com/v20.0/23456',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ components }) }),
+      { channel: 'whatsapp' },
+    );
+  });
+});
 
 describe('whatsapp loadCredentials', () => {
   it('throws 404 when integration row is missing', async () => {

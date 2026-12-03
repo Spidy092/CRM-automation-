@@ -179,9 +179,15 @@ export async function sendMessage(
 const templatePageSchema = z.object({
   data: z.array(
     z.object({
+      id: z
+        .string()
+        .regex(/^\d{1,30}$/)
+        .optional(),
       name: z.string(),
       language: z.string(),
       status: z.string(),
+      category: z.string().optional(),
+      rejected_reason: z.string().nullish(),
       components: z.array(
         z.object({
           type: z.string(),
@@ -205,9 +211,11 @@ export interface ApprovedWhatsAppTemplate {
   body: string;
 }
 
-export async function listApprovedWhatsAppTemplates(
-  name?: string,
-): Promise<ApprovedWhatsAppTemplate[]> {
+type MetaTemplate = z.infer<typeof templatePageSchema>['data'][number];
+
+export async function getWhatsAppTemplateCredentials(): Promise<
+  WhatsappCredentials & { businessAccountId: string }
+> {
   const creds = await loadCredentials(undefined, true);
   if (!creds.businessAccountId) {
     throw new AppError(
@@ -217,16 +225,22 @@ export async function listApprovedWhatsAppTemplates(
   }
   if (!/^v\d+\.\d+$/.test(creds.apiVersion))
     throw new AppError('Invalid WhatsApp API version', 422);
+  return { ...creds, businessAccountId: creds.businessAccountId };
+}
 
+export async function readMetaWhatsAppCatalog(
+  creds: WhatsappCredentials & { businessAccountId: string },
+  name?: string,
+): Promise<MetaTemplate[]> {
   const url = new URL(
     `https://graph.facebook.com/${creds.apiVersion}/${creds.businessAccountId}/message_templates`,
   );
-  url.searchParams.set('fields', 'name,language,status,components');
+  url.searchParams.set('fields', 'id,name,language,status,category,components,rejected_reason');
   url.searchParams.set('limit', '100');
   if (name) url.searchParams.set('name', name);
 
   const signal = AbortSignal.timeout(10_000);
-  const templates: ApprovedWhatsAppTemplate[] = [];
+  const templates: MetaTemplate[] = [];
   const seenCursors = new Set<string>();
   for (;;) {
     if (signal.aborted) throw new AppError('The Meta template catalog request timed out.', 502);
@@ -246,23 +260,7 @@ export async function listApprovedWhatsAppTemplates(
     if (!result.success)
       throw new AppError('Meta returned an invalid WhatsApp template catalog.', 502);
 
-    for (const template of result.data.data) {
-      if (template.status !== 'APPROVED' || (name && template.name !== name)) continue;
-      // Quick Response currently supports fixed text components without runtime parameters.
-      const supported = template.components.every(
-        ({ type, format, text }) =>
-          (type === 'BODY' || type === 'FOOTER' || (type === 'HEADER' && format === 'TEXT')) &&
-          !!text &&
-          !text.includes('{{'),
-      );
-      if (!supported || !template.components.some(({ type }) => type === 'BODY')) continue;
-
-      templates.push({
-        name: template.name,
-        language: template.language,
-        body: template.components.map(({ text }) => text).join('\n'),
-      });
-    }
+    templates.push(...result.data.data);
 
     if (!result.data.paging?.next) return templates;
     // Never follow Meta's pagination URL, which can include credentials.
@@ -272,6 +270,75 @@ export async function listApprovedWhatsAppTemplates(
     seenCursors.add(cursor);
     url.searchParams.set('after', cursor);
   }
+}
+
+export function isFixedTextMetaTemplate(template: MetaTemplate): boolean {
+  const types = new Set(template.components.map(({ type }) => type));
+  return (
+    types.has('BODY') &&
+    types.size === template.components.length &&
+    template.components.every(
+      ({ type, format, text }) =>
+        (type === 'BODY' || type === 'FOOTER' || (type === 'HEADER' && format === 'TEXT')) &&
+        !!text &&
+        !text.includes('{{'),
+    )
+  );
+}
+
+export async function listApprovedWhatsAppTemplates(
+  name?: string,
+): Promise<ApprovedWhatsAppTemplate[]> {
+  const templates = await readMetaWhatsAppCatalog(await getWhatsAppTemplateCredentials(), name);
+  return templates
+    .filter(
+      (template) =>
+        template.status === 'APPROVED' &&
+        (!name || template.name === name) &&
+        isFixedTextMetaTemplate(template),
+    )
+    .map(({ name, language, components }) => ({
+      name,
+      language,
+      body: components.map(({ text }) => text).join('\n'),
+    }));
+}
+
+export async function submitMetaWhatsAppTemplate(
+  creds: WhatsappCredentials & { businessAccountId: string },
+  payload: object,
+  templateId?: string,
+): Promise<{ id?: string; status?: string }> {
+  const target = templateId ?? `${creds.businessAccountId}/message_templates`;
+  const result = await loggedFetch(
+    `https://graph.facebook.com/${creds.apiVersion}/${target}`,
+    {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+      headers: { authorization: `Bearer ${creds.apiToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    { channel: 'whatsapp' },
+  );
+  if (!result.ok) {
+    if (result.status === 400)
+      throw new AppError(`Meta declined the submission: ${result.error}`, 422);
+    throw new AppError(
+      'Meta could not confirm the submission. Refresh the catalog before trying again.',
+      502,
+    );
+  }
+  const parsed = templateId
+    ? z.object({ success: z.literal(true) }).safeParse(result.data)
+    : z.object({ id: z.string(), status: z.string().optional() }).safeParse(result.data);
+  if (!parsed.success) {
+    throw new AppError(
+      'Meta returned an unexpected submission result. Refresh the catalog before retrying.',
+      502,
+    );
+  }
+  return 'id' in parsed.data ? parsed.data : { id: templateId };
 }
 
 function maskPhone(p: string): string {
