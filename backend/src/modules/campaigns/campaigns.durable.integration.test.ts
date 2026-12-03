@@ -281,6 +281,9 @@ beforeAll(async () => {
   await pool.query(
     'ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS ai_personalization_enabled boolean NOT NULL DEFAULT false',
   );
+  // The isolated database uses this fixture instead of the application migrations.
+  await pool.query('ALTER TABLE leads ADD COLUMN IF NOT EXISTS whatsapp_opt_in_phone varchar(50)');
+  await pool.query('ALTER TABLE templates ADD COLUMN IF NOT EXISTS meta_whatsapp jsonb');
   await pool.query(
     `INSERT INTO integrations (name, display_name, is_enabled, last_test_status)
      VALUES ('sendgrid', 'SendGrid', true, 'ok'), ('smtp', 'SMTP', true, 'ok')
