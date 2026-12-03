@@ -385,6 +385,7 @@ export function useCampaignEnrollmentOptions(enabled: boolean) {
 
 /** Refresh cadence for operational panels while the campaign screen is visible. */
 export const OPERATIONS_REFRESH_MS = 15_000;
+export const CAMPAIGN_DETAILS_PAGE_SIZE = 10;
 
 export type WaitingReason =
   | 'sequence_delay'
@@ -495,13 +496,13 @@ export interface ActivityItem {
   createdAt: string;
 }
 
-export function useCampaignActivity(id: string) {
+export function useCampaignActivity(id: string, page: { limit: number; cursor?: string }) {
   return useQuery({
-    queryKey: ['campaigns', id, 'activity'],
+    queryKey: ['campaigns', id, 'activity', page],
     queryFn: async () => {
       const response = await apiClient.get<ApiResponse<ActivityItem[]>>(
         `/campaigns/${id}/activity`,
-        { params: { limit: 25 } },
+        { params: page },
       );
       return {
         items: response.data.data ?? [],
@@ -510,7 +511,7 @@ export function useCampaignActivity(id: string) {
       };
     },
     enabled: !!id,
-    refetchInterval: OPERATIONS_REFRESH_MS,
+    refetchInterval: page.cursor ? false : OPERATIONS_REFRESH_MS,
     refetchIntervalInBackground: false,
   });
 }
@@ -542,7 +543,7 @@ export interface EnrollmentProgressItem {
 
 export function useCampaignEnrollments(
   campaignId: string,
-  filters?: { search?: string; enrollmentStatus?: string; cursor?: string },
+  filters?: { search?: string; enrollmentStatus?: string; cursor?: string; limit?: number },
 ) {
   return useQuery({
     queryKey: ['campaigns', campaignId, 'enrollments', filters],

@@ -661,11 +661,11 @@ export function CampaignDetailPage() {
         </CardContent>
       </Card>
 
-      <EnrollmentsTable campaignId={id!} />
+      <EnrollmentsTable key={`enrollments-${id}`} campaignId={id!} />
 
       <SchedulePanel campaignId={id!} />
 
-      <ActivityFeed campaignId={id!} />
+      <ActivityFeed key={`activity-${id}`} campaignId={id!} />
     </div>
   );
 }
