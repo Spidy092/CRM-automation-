@@ -4,6 +4,7 @@ import { renderWithProviders, screen, waitFor } from '@/lib/test-utils';
 import { QuickResponseModal } from '../QuickResponseModal';
 import { useTemplates } from '@/api/templates';
 import { useMetaWhatsAppTemplates, useQuickSend } from '@/api/outreach';
+import { useFiles } from '@/api/files';
 import type { Lead } from '@/types';
 
 vi.mock('@/api/templates', () => ({
@@ -14,6 +15,7 @@ vi.mock('@/api/outreach', () => ({
   useQuickSend: vi.fn(),
   useMetaWhatsAppTemplates: vi.fn(),
 }));
+vi.mock('@/api/files', () => ({ useFiles: vi.fn() }));
 
 const useTemplatesMock = vi.mocked(useTemplates);
 const useQuickSendMock = vi.mocked(useQuickSend);
@@ -77,6 +79,30 @@ describe('QuickResponseModal error handling regression', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(providerMessage);
+    });
+  });
+
+  it('requires an image selection and opt-in for the approved greetings template', async () => {
+    vi.mocked(useMetaWhatsAppTemplates).mockReturnValue({
+      data: [{ name: 'greetings', language: 'en_US', body: 'Hello!', requiresHeaderImage: true }],
+    } as ReturnType<typeof useMetaWhatsAppTemplates>);
+    vi.mocked(useFiles).mockReturnValue({
+      data: [{ id: 'logo-id', filename: 'swaragh-logo.png', mime_type: 'image/png', size_bytes: 900, url: 'https://example.com/logo.png' }],
+    } as ReturnType<typeof useFiles>);
+    mutateAsync.mockResolvedValueOnce({});
+    const user = userEvent.setup();
+    renderWithProviders(<QuickResponseModal lead={lead} onClose={vi.fn()} />);
+    await user.click(screen.getByRole('tab', { name: 'Meta templates' }));
+    await user.selectOptions(screen.getByLabelText('Approved Meta template'), 'greetings:en_US');
+    const send = screen.getByRole('button', { name: 'Send Meta template' });
+    await user.click(screen.getByRole('checkbox', { name: /recipient opted in/ }));
+    expect(send).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Header image from Files'), 'logo-id');
+    await user.click(send);
+    expect(mutateAsync).toHaveBeenCalledWith({
+      leadId: 'lead-1',
+      channel: 'whatsapp',
+      metaTemplate: { name: 'greetings', language: 'en_US', recipientHasOptedIn: true, headerImageFileId: 'logo-id' },
     });
   });
 });
