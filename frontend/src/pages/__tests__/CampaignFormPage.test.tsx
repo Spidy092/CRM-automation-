@@ -168,6 +168,57 @@ describe('CampaignFormPage (wizard)', () => {
     expect(screen.getByText(/cannot launch/i)).toBeInTheDocument();
   });
 
+  it('creates and previews a Meta WhatsApp sequence from the campaign messages step', async () => {
+    const template = {
+      id: 'meta-greetings',
+      name: 'Meta · greetings (en_US)',
+      channel: 'whatsapp',
+      approval_status: 'approved',
+      body: 'Hello {{business_name}}!',
+      meta_whatsapp: { name: 'greetings', language: 'en_US', headerImageFileId: 'image-file' },
+      attachments: [{
+        id: 'image-attachment', libraryFileId: 'image-file', filename: 'logo.png',
+        url: 'https://example.com/logo.png',
+      }],
+    };
+    let saved: object | null = null;
+    vi.mocked(apiClient.get).mockImplementation(async (url) => ({
+      data: {
+        success: true,
+        data: String(url).startsWith('/templates?')
+          ? [template]
+          : url === '/outreach/sequences' && saved ? [saved] : [],
+      },
+    }));
+    vi.mocked(apiClient.post).mockImplementation(async (url, input) => {
+      expect(url).toBe('/outreach/sequences');
+      saved = { ...input as object, id: 'sequence-1' };
+      return { data: { success: true, data: saved } };
+    });
+
+    renderWithProviders(<CampaignFormPage />);
+    await fillNameAndNext('School outreach');
+    fireEvent.click(screen.getByRole('button', { name: 'Create new' }));
+    expect(screen.getByLabelText('Sequence Name *')).toHaveValue('School outreach');
+    expect(screen.queryByText(/Without a sequence the campaign/)).not.toBeInTheDocument();
+    const option = await screen.findByRole('option', { name: /Meta · greetings/ });
+    fireEvent.change(option.parentElement!, { target: { value: template.id } });
+    fireEvent.change(screen.getByLabelText(/Description/), { target: { value: 'WhatsApp introduction' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next', exact: true }));
+    expect(await screen.findByText('Create the sequence or cancel it before continuing.')).toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Sequence', exact: true }));
+    await screen.findByText('Selected: School outreach — Message Content');
+    expect(screen.getByText('Hello Green Valley School!')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'WhatsApp header preview' })).toHaveAttribute('src', 'https://example.com/logo.png');
+    expect(apiClient.post).toHaveBeenCalledWith('/outreach/sequences', {
+      name: 'School outreach',
+      description: 'WhatsApp introduction',
+      steps: [{ stepNumber: 1, delayHours: 0, channel: 'whatsapp', templateId: template.id }],
+    });
+  });
+
   it('shows delivery controls card on step 3', async () => {
     renderWithProviders(<CampaignFormPage />);
     await fillNameAndNext();

@@ -164,7 +164,11 @@ export function useCreateSequence() {
       const response = await apiClient.post<ApiResponse<Sequence>>('/outreach/sequences', input);
       return response.data.data;
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
+      queryClient.setQueryData<PaginatedResponse<Sequence>>(['sequences'], (current) => ({
+        items: [created, ...(current?.items ?? []).filter((sequence) => sequence.id !== created.id)],
+        meta: current?.meta ?? { limit: 25, hasMore: false },
+      }));
       queryClient.invalidateQueries({ queryKey: ['sequences'] });
     },
   });

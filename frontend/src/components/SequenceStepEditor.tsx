@@ -532,26 +532,29 @@ export function SequenceStepEditor({
 
 export function SequenceForm({
   initial,
+  defaultName,
   onSave,
   onCancel,
   isPending,
 }: {
   initial?: Sequence;
+  defaultName?: string;
   onSave: (name: string, steps: SequenceStep[], description?: string) => void;
   onCancel: () => void;
   isPending: boolean;
 }) {
-  const [name, setName] = useState(initial?.name ?? '');
+  const [name, setName] = useState(initial?.name ?? defaultName ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [steps, setSteps] = useState<SequenceStep[]>(
     initial?.steps ?? [{ stepNumber: 1, channel: 'whatsapp', delayHours: 0, templateId: null }],
   );
 
   const complete = stepsAreComplete(steps);
+  const hasName = Boolean(name.trim());
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !complete) return;
+    if (!hasName || !complete || isPending) return;
     onSave(name.trim(), steps, description.trim() || undefined);
   };
 
@@ -585,17 +588,18 @@ export function SequenceForm({
         <SequenceStepEditor steps={steps} onChange={setSteps} />
       </div>
 
-      {!complete && steps.length > 0 && (
+      {!hasName && <p className="text-xs text-amber-700">Enter a sequence name to save.</p>}
+      {!complete && (
         <p className="text-xs text-amber-700">
-          Every step needs an approved template before the sequence can be saved.
+          {steps.length ? 'Choose a message for every step to save.' : 'Add at least one step to save.'}
         </p>
       )}
 
       <div className="flex gap-2">
-        <Button type="submit" disabled={isPending || !name.trim() || !complete}>
+        <Button type="submit" disabled={isPending || !hasName || !complete}>
           {isPending ? 'Saving…' : initial ? 'Save Changes' : 'Create Sequence'}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
           Cancel
         </Button>
       </div>
