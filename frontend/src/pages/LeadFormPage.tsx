@@ -84,7 +84,7 @@ const DEFAULT_FORM_FIELDS = [
 
 export function LeadFormPage() {
   const { id } = useParams<{ id: string }>();
-  const [whatsappOptInChange, setWhatsAppOptInChange] = useState<boolean>();
+  const [whatsappOptInChange, setWhatsAppOptInChange] = useState<{ phone: string; optedIn: boolean }>();
   useEffect(() => setWhatsAppOptInChange(undefined), [id]);
   const isEditing = !!id;
   const navigate = useNavigate();
@@ -207,6 +207,7 @@ export function LeadFormPage() {
 
   useEffect(() => {
     if (lead && isEditing) {
+      setWhatsAppOptInChange((change) => change?.phone === lead.phone ? change : undefined);
       setFormData((prev) => ({
         ...prev,
         business_name: lead.business_name,
@@ -231,6 +232,10 @@ export function LeadFormPage() {
       }));
     }
   }, [lead, isEditing, setFormData]);
+
+  const pendingOptIn = whatsappOptInChange?.phone === formData.phone
+    ? whatsappOptInChange.optedIn
+    : undefined;
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -278,7 +283,7 @@ export function LeadFormPage() {
       if (isEditing && id) {
         await updateLead.mutateAsync({
           id,
-          input: { ...input, whatsapp_opted_in: whatsappOptInChange },
+          input: { ...input, whatsapp_opted_in: pendingOptIn },
         });
         showToast('Lead updated successfully.', 'success');
       } else {
@@ -482,10 +487,13 @@ export function LeadFormPage() {
                 <label className="flex items-start gap-2 text-sm">
                   <input
                     type="checkbox"
-                    checked={whatsappOptInChange ?? Boolean(
+                    checked={pendingOptIn ?? Boolean(
                       lead?.whatsapp_opted_in && formData.phone === lead.phone,
                     )}
-                    onChange={(event) => setWhatsAppOptInChange(event.target.checked)}
+                    onChange={(event) => setWhatsAppOptInChange({
+                      phone: formData.phone,
+                      optedIn: event.target.checked,
+                    })}
                     disabled={!formData.phone}
                   />
                   This contact opted in to WhatsApp messages at the primary phone number.

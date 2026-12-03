@@ -587,6 +587,13 @@ export async function bulkUpdateLeads(
     }
   }
 
+  if (input.phone !== undefined) {
+    sets.push(
+      `whatsapp_opt_in_phone = CASE WHEN phone = $${i++} THEN whatsapp_opt_in_phone ELSE NULL END`,
+    );
+    params.push(input.phone);
+  }
+
   if (input.social_links !== undefined) {
     sets.push(`social_links = $${i++}::jsonb`);
     params.push(jsonArray(input.social_links));

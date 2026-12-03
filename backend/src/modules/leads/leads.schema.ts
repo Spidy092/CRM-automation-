@@ -142,7 +142,13 @@ export const bulkClassifySchema = z.object({
 export const bulkUpdateSchema = z
   .object({
     ids: z.array(z.string().uuid()).min(1).max(500),
-    patch: updateLeadSchema,
+    patch: updateLeadSchema.extend({
+      whatsapp_opted_in: z
+        .never({
+          invalid_type_error: 'Update WhatsApp opt-in on the individual lead.',
+        })
+        .optional(),
+    }),
     tag_mode: z.enum(['replace', 'append']).optional(),
   })
   .superRefine((value, ctx) => {

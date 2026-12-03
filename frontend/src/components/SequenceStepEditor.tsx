@@ -59,15 +59,16 @@ export function stepsAreComplete(steps: SequenceStep[]): boolean {
  * immediately selectable here — no trip to the Templates page.
  */
 function InlineTemplateComposer({
+  createTemplate,
   channel,
   onCreated,
   onCancel,
 }: {
+  createTemplate: ReturnType<typeof useCreateTemplate>;
   channel: SequenceStep['channel'];
   onCreated: (templateId: string) => void;
   onCancel: () => void;
 }) {
-  const createTemplate = useCreateTemplate();
   const { showToast } = useToast();
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
@@ -288,6 +289,7 @@ export function SequenceStepEditor({
   onChange: (steps: SequenceStep[]) => void;
 }) {
   const link = useLinkMetaWhatsAppTemplate();
+  const createTemplate = useCreateTemplate();
   const { data: templatesData } = useTemplates({ approval_status: 'approved', limit: 100 });
   const templateById = new Map((templatesData?.items ?? []).map((template) => [template.id, template]));
   const missing = useMissingTemplates(steps.map((step) => step.templateId), templateById);
@@ -356,7 +358,7 @@ export function SequenceStepEditor({
   };
 
   return (
-    <fieldset className="min-w-0 space-y-3" disabled={link.isPending}>
+    <fieldset className="min-w-0 space-y-3" disabled={link.isPending || createTemplate.isPending}>
       {steps.map((step, i) => {
         const channelTemplates = templates.filter((template) => template.channel === step.channel);
         return (
@@ -458,6 +460,7 @@ export function SequenceStepEditor({
 
                 {composingFor === i ? (
                   <InlineTemplateComposer
+                    createTemplate={createTemplate}
                     channel={step.channel}
                     onCreated={(templateId) => {
                       updateStep(i, 'templateId', templateId);

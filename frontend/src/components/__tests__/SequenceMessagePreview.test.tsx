@@ -301,3 +301,43 @@ it('links greetings to the WhatsApp sequence step with the image selected in the
     post.mockRestore();
   }
 });
+
+
+it('locks step edits and Meta selection while the local message is saving', async () => {
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { data: [] } });
+  let finishSave!: () => void;
+  const post = vi.spyOn(apiClient, 'post').mockImplementation(() => new Promise((resolve) => {
+    finishSave = () => resolve({ data: { data: { id: 'saved-local' } } });
+  }));
+  const steps = [
+    { stepNumber: 1, delayHours: 0, channel: 'whatsapp' as const, templateId: null },
+    { stepNumber: 2, delayHours: 24, channel: 'email' as const, templateId: 'follow-up' },
+  ];
+
+  try {
+    const onChange = vi.fn();
+    renderWithProviders(<SequenceStepEditor steps={steps} onChange={onChange} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Write a new message' })[0]);
+    fireEvent.change(screen.getByPlaceholderText('WhatsApp — step message'), {
+      target: { value: 'Local message' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Hi \{\{first_name\}\}/), {
+      target: { value: 'Hello' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save & use' }));
+
+    await screen.findByRole('button', { name: 'Saving…' });
+    expect(screen.getByRole('button', { name: 'Choose approved Meta template' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add Step' })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Remove step' })[1]).toBeDisabled();
+    finishSave();
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([
+      { ...steps[0], templateId: 'saved-local' },
+      steps[1],
+    ]));
+  } finally {
+    get.mockRestore();
+    post.mockRestore();
+  }
+});
