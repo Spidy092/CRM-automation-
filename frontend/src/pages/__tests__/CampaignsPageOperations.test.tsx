@@ -66,8 +66,8 @@ describe('CampaignsPage operations', () => {
     mockBackend(
       [makeCampaign(), makeCampaign({ id: 'camp-2', name: 'Second', status: 'paused' })],
       [
-        { campaignId: 'camp-1', scheduled: 2, failed: 1, uncertain: 0, nextDueAt: null },
-        { campaignId: 'camp-2', scheduled: 0, failed: 0, uncertain: 0, nextDueAt: null },
+        { campaignId: 'camp-1', scheduled: 0, queued: 9, nextDelayedAt: '2026-12-03T09:12:47.571Z', failed: 1, uncertain: 0 },
+        { campaignId: 'camp-2', scheduled: 0, queued: null, nextDelayedAt: null, failed: 0, uncertain: 0 },
       ],
     );
     renderWithProviders(<CampaignsPage />);
@@ -76,7 +76,9 @@ describe('CampaignsPage operations', () => {
       expect(screen.getByText('Q3 Restaurant Push')).toBeInTheDocument();
     });
     // The summary query starts after the campaign list loads and renders separately.
-    expect(await screen.findByText('2 scheduled')).toBeInTheDocument();
+    expect(await screen.findByText('9 queued')).toBeInTheDocument();
+    expect(screen.getByText(/Next delayed send:/)).toBeInTheDocument();
+    expect(screen.getByText('Queue count unavailable')).toBeInTheDocument();
     const summaryCalls = vi
       .mocked(apiClient.get)
       .mock.calls.filter(([url]) => url === '/campaigns/operations-summary');
@@ -138,7 +140,7 @@ describe('CampaignsPage operations', () => {
     fireEvent.click(tableButton);
 
     await waitFor(() => {
-      expect(screen.getByRole('columnheader', { name: /next send/i })).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: /next delayed send/i })).toBeInTheDocument();
     });
   });
 

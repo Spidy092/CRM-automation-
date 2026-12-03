@@ -366,9 +366,9 @@ export function CampaignsPage() {
                       <tr>
                         <th scope="col" className="px-4 py-3 font-medium">Campaign</th>
                         <th scope="col" className="px-4 py-3 font-medium">Status</th>
-                        <th scope="col" className="px-4 py-3 font-medium">Scheduled</th>
+                        <th scope="col" className="px-4 py-3 font-medium">Queued</th>
                         <th scope="col" className="px-4 py-3 font-medium">Failed</th>
-                        <th scope="col" className="px-4 py-3 font-medium">Next send</th>
+                        <th scope="col" className="px-4 py-3 font-medium">Next delayed send</th>
                         <th scope="col" className="px-4 py-3 font-medium">
                           <span className="sr-only">Actions</span>
                         </th>
@@ -387,12 +387,12 @@ export function CampaignsPage() {
                             <td className="px-4 py-3">
                               <StatusBadge tone={statusTones[campaign.status]}>{campaign.status}</StatusBadge>
                             </td>
-                            <td className="px-4 py-3 text-slate-600">{summary ? summary.scheduled : '—'}</td>
+                            <td className="px-4 py-3 text-slate-600">{summary?.queued ?? 'Unavailable'}</td>
                             <td className={`px-4 py-3 ${summary && summary.failed > 0 ? 'font-medium text-red-600' : 'text-slate-600'}`}>
                               {summary ? summary.failed : '—'}
                             </td>
                             <td className="px-4 py-3 text-xs text-slate-500">
-                              {summary?.nextDueAt ? new Date(summary.nextDueAt).toLocaleString() : '—'}
+                              {summary?.nextDelayedAt ? new Date(summary.nextDelayedAt).toLocaleString() : '—'}
                             </td>
                             <td className="px-4 py-3">
                               <Button variant="outline" size="sm" asChild>
@@ -441,15 +441,15 @@ export function CampaignsPage() {
                       if (!summary) return null;
                       return (
                         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500" aria-label="Scheduling summary">
-                          <span>{summary.scheduled} scheduled</span>
+                          <span>{summary.queued == null ? 'Queue count unavailable' : `${summary.queued} queued`}</span>
                           {summary.failed > 0 && (
                             <span className="font-medium text-red-600">{summary.failed} failed</span>
                           )}
                           {summary.uncertain > 0 && (
                             <span className="font-medium text-amber-600">{summary.uncertain} uncertain</span>
                           )}
-                          {summary.nextDueAt && (
-                            <span>Next: {new Date(summary.nextDueAt).toLocaleString()}</span>
+                          {summary.nextDelayedAt && (
+                            <span>Next delayed send: {new Date(summary.nextDelayedAt).toLocaleString()}</span>
                           )}
                         </div>
                       );

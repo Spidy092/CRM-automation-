@@ -621,6 +621,8 @@ export function useResumeEnrollment() {
 export interface CampaignSummaryRow {
   campaignId: string;
   scheduled: number;
+  queued: number | null;
+  nextDelayedAt: string | null;
   failed: number;
   uncertain: number;
   nextDueAt: string | null;
