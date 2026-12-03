@@ -83,6 +83,23 @@ describe('dispatchOutbound — mockMode', () => {
 });
 
 describe('dispatchOutbound — whatsapp with OpenWA fallback', () => {
+  it('passes an approved Meta template name and language to Cloud API even when OpenWA is enabled', async () => {
+    jest.mocked(findByName).mockResolvedValue(openwaRow);
+    jest.mocked(whatsapp.sendMessage).mockResolvedValue({
+      ok: true, status: 200, latencyMs: 1, data: { externalId: 'wam-1', latencyMs: 1 },
+    });
+    await dispatchOutbound({
+      ...baseInput,
+      channel: 'whatsapp',
+      metaTemplate: { name: 'hello_world', language: 'en_US' },
+    });
+    expect(openwa.sendMessage).not.toHaveBeenCalled();
+    expect(whatsapp.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+      templateName: 'hello_world', templateLanguage: 'en_US',
+    }));
+  });
+
+
   it('uses openwa connector when openwa is enabled and credentials are valid', async () => {
     (findByName as jest.Mock<any>).mockResolvedValue(openwaRow);
     (findCredentialsById as jest.Mock<any>).mockResolvedValue(openwaRow.encrypted_credentials);

@@ -55,6 +55,7 @@ export interface DispatchInput {
    *  WhatsApp media). Not supported for SMS (MMS) or the OpenWA fallback path
    *  — see the 'whatsapp' case below for why. */
   attachments?: DispatchAttachment[];
+  metaTemplate?: { name: string; language: string };
 }
 
 export interface DispatchOutcome {
@@ -90,7 +91,7 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
         // OpenWA has no documented/verified media-send endpoint in this codebase
         // (only /messages/send-text exists) — attachments only go out through
         // the official Cloud API path below, never through OpenWA.
-        if (!input.attachments || input.attachments.length === 0) {
+        if (!input.metaTemplate && !input.attachments?.length) {
           try {
             const openwaIntegration = await loadOpenwaIntegrationIfEnabled();
             if (openwaIntegration) {
@@ -137,6 +138,10 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
           campaignId: input.campaignId,
           to: input.destination,
           body: input.body,
+          ...(input.metaTemplate && {
+            templateName: input.metaTemplate.name,
+            templateLanguage: input.metaTemplate.language,
+          }),
           media: firstAttachment
             ? {
                 url: firstAttachment.url,

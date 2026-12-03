@@ -16,7 +16,7 @@ jest.mock('../connector.base', () => ({
   loggedFetch: jest.fn(),
 }));
 
-import { loadCredentials, sendMessage, testConnection } from './whatsapp.connector';
+import { listApprovedWhatsAppTemplates, loadCredentials, sendMessage, testConnection } from './whatsapp.connector';
 import { findByName, findCredentialsById } from '../integrations.repository';
 import { decryptJson } from '../../../shared/utils/encryption';
 import { loggedFetch } from '../connector.base';
@@ -188,6 +188,41 @@ describe('whatsapp sendMessage', () => {
 
     const [, init] = mockLoggedFetch.mock.calls[0];
     expect(JSON.parse(init.body as string).type).toBe('image');
+  });
+});
+
+describe('approved Meta templates', () => {
+  it('returns approved fixed-text templates across pages without following an external next URL', async () => {
+    primeValidCreds();
+    mockFindByName.mockResolvedValue({ id: 'int-1', is_enabled: true });
+    mockDecrypt.mockReturnValue({ ...VALID, businessAccountId: '98765' });
+    const template = {
+      name: 'hello_world',
+      language: 'en_US',
+      status: 'APPROVED',
+      components: [{ type: 'BODY', text: 'Hello from Meta' }],
+    };
+    mockLoggedFetch
+      .mockResolvedValueOnce({ ok: true, data: {
+        data: [
+          { ...template, status: 'PENDING' },
+          { ...template, components: [{ type: 'BODY', text: 'Hello {{1}}' }] },
+        ],
+        paging: { next: 'https://example.test/', cursors: { after: 'page-two' } },
+      } })
+      .mockResolvedValueOnce({ ok: true, data: { data: [template] } });
+
+    await expect(listApprovedWhatsAppTemplates()).resolves.toEqual([
+      { name: 'hello_world', language: 'en_US', body: 'Hello from Meta' },
+    ]);
+    expect(String(mockLoggedFetch.mock.calls[1][0])).toMatch(/^https:\/\/graph\.facebook\.com\/v20\.0\/98765\/message_templates\?/);
+    expect(String(mockLoggedFetch.mock.calls[1][0])).toContain('after=page-two');
+  });
+
+  it('keeps the catalog unavailable on an existing integration until the account is configured', async () => {
+    primeValidCreds();
+    mockFindByName.mockResolvedValue({ id: 'int-1', is_enabled: true });
+    await expect(listApprovedWhatsAppTemplates()).rejects.toThrow('Set the Meta business account ID');
   });
 });
 

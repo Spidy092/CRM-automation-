@@ -192,6 +192,15 @@ export async function sendManualOutreachHandler(
   }
 }
 
+export async function listMetaWhatsAppTemplatesHandler(
+  _req: Request,
+  res: Response,
+): Promise<void> {
+  const templates = await outreachService.listApprovedWhatsAppTemplates();
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccess(res, templates);
+}
+
 export async function quickSendHandler(
   req: Request,
   res: Response,

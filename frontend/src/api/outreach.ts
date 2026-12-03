@@ -269,12 +269,34 @@ export function useUpdateTask() {
 
 // ── Quick response (ad-hoc single-lead send) ───────────────────────────────
 
+export interface MetaWhatsAppTemplate {
+  name: string;
+  language: string;
+  body: string;
+}
+
+export function useMetaWhatsAppTemplates(enabled: boolean) {
+  return useQuery({
+    queryKey: ['outreach', 'whatsapp', 'meta-templates'],
+    enabled,
+    retry: false,
+    queryFn: async ({ signal }): Promise<MetaWhatsAppTemplate[]> => {
+      const response = await apiClient.get<ApiResponse<MetaWhatsAppTemplate[]>>(
+        '/outreach/whatsapp/templates',
+        { signal },
+      );
+      return response.data.data;
+    },
+  });
+}
+
 export interface QuickSendInput {
   leadId: string;
   channel: SequenceStep['channel'];
   templateId?: string;
   body?: string;
   subject?: string;
+  metaTemplate?: { name: string; language: string; recipientHasOptedIn: true };
 }
 
 export function useQuickSend() {

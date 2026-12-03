@@ -53,6 +53,9 @@ jest.mock('../leads/leads.service', () => ({
 jest.mock('../templates/templates.repository', () => ({ findTemplateById: jest.fn() }));
 jest.mock('./outreach.prompt', () => ({ personalizeMessage: jest.fn() }));
 jest.mock('../integrations/dispatch', () => ({ dispatchOutbound: jest.fn() }));
+jest.mock('../integrations/whatsapp/whatsapp.connector', () => ({
+  listApprovedWhatsAppTemplates: jest.fn(),
+}));
 
 import {
   findSequences,
@@ -83,6 +86,7 @@ import { findTemplateById } from '../templates/templates.repository';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { personalizeMessage } from './outreach.prompt';
 import { dispatchOutbound } from '../integrations/dispatch';
+import { listApprovedWhatsAppTemplates } from '../integrations/whatsapp/whatsapp.connector';
 
 const actor = { id: 'u1', role: 'admin', ipAddress: '127.0.0.1' };
 
@@ -483,6 +487,41 @@ describe('sendQuickMessage', () => {
     approval_status: 'approved',
     attachments: [],
   };
+
+  it('sends the live approved Meta template by name and language without a campaign', async () => {
+    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, assigned_to: 'u1' });
+    (listApprovedWhatsAppTemplates as jest.Mock).mockResolvedValue([
+      { name: 'hello_world', language: 'en_US', body: 'Hello from Meta' },
+    ]);
+    (insertOutreachLog as jest.Mock).mockResolvedValue(baseLog);
+    (updateOutreachLogStatus as jest.Mock).mockResolvedValue({ ...baseLog, status: 'sent' });
+    (dispatchOutbound as jest.Mock).mockResolvedValue({ ok: true, externalId: 'msg-1', latencyMs: 1 });
+    await sendQuickMessage('lead1', {
+      channel: 'whatsapp',
+      metaTemplate: { name: 'hello_world', language: 'en_US', recipientHasOptedIn: true },
+    }, actor);
+
+    expect(assertAccess).toHaveBeenCalledWith('u1', expect.objectContaining({ id: 'u1' }), true);
+    expect(listApprovedWhatsAppTemplates).toHaveBeenCalledWith('hello_world');
+    expect(dispatchOutbound).toHaveBeenCalledWith(expect.objectContaining({
+      campaignId: null,
+      body: 'Hello from Meta',
+      metaTemplate: { name: 'hello_world', language: 'en_US' },
+    }));
+  });
+
+  it('does not dispatch a Meta template that is no longer approved in the selected language', async () => {
+    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, assigned_to: 'u1' });
+    (listApprovedWhatsAppTemplates as jest.Mock).mockResolvedValue([
+      { name: 'hello_world', language: 'en_GB', body: 'Hello from Meta' },
+    ]);
+
+    await expect(sendQuickMessage('lead1', {
+      channel: 'whatsapp',
+      metaTemplate: { name: 'hello_world', language: 'en_US', recipientHasOptedIn: true },
+    }, actor)).rejects.toMatchObject({ statusCode: 422 });
+    expect(dispatchOutbound).not.toHaveBeenCalled();
+  });
 
   it('injects a recipient unsubscribe link into designed emails before dispatch', async () => {
     (findLeadById as jest.Mock).mockResolvedValue(baseLead);
