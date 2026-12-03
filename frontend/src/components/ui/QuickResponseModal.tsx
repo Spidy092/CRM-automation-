@@ -288,6 +288,7 @@ export function QuickResponseModal({ lead, onClose }: Props) {
               {composeMode === 'meta' ? (
                 <MetaWhatsAppComposer
                   destination={activeChannel?.destination(lead) ?? ''}
+                  businessName={lead.business_name?.replace(/\s+/g, ' ').trim() ?? ''}
                   sending={quickSend.isPending}
                   onSend={({ name, language }, headerImageFileId) =>
                     void doSend({
@@ -357,8 +358,9 @@ export function QuickResponseModal({ lead, onClose }: Props) {
   );
 }
 
-function MetaWhatsAppComposer({ destination, sending, onSend }: {
+function MetaWhatsAppComposer({ destination, businessName, sending, onSend }: {
   destination: string;
+  businessName: string;
   sending: boolean;
   onSend: (template: MetaWhatsAppTemplate, headerImageFileId?: string) => void;
 }) {
@@ -367,6 +369,7 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
   const [consented, setConsented] = useState(false);
   const [headerImageFileId, setHeaderImageFileId] = useState('');
   const selected = data?.find(({ name, language }) => `${name}:${language}` === selection);
+  const businessNameMissing = selected?.requiresBusinessName && !businessName;
 
   return (
     <div className="flex flex-1 flex-col gap-3 overflow-y-auto text-sm">
@@ -404,7 +407,12 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
           </label>
           {selected && (
             <>
-              <p className="whitespace-pre-wrap rounded-md bg-slate-50 p-3">{selected.body}</p>
+              <p className="whitespace-pre-wrap rounded-md bg-slate-50 p-3">
+                {selected.requiresBusinessName && businessName
+                  ? selected.body.replace('{{business_name}}', () => businessName)
+                  : selected.body}
+              </p>
+              {businessNameMissing && <p role="alert">Add a Business Name to this lead before sending.</p>}
               {selected.requiresHeaderImage && (
                 <MetaHeaderImageField
                   value={headerImageFileId}
@@ -424,7 +432,7 @@ function MetaWhatsAppComposer({ destination, sending, onSend }: {
               <div>
                 <Button
                   type="button"
-                  disabled={!consented || sending || (selected.requiresHeaderImage && !headerImageFileId)}
+                  disabled={!consented || sending || businessNameMissing || (selected.requiresHeaderImage && !headerImageFileId)}
                   onClick={() => onSend(selected, headerImageFileId || undefined)}
                 >
                   {sending ? 'Sending…' : 'Send Meta template'}

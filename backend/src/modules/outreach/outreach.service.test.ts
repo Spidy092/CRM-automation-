@@ -526,9 +526,9 @@ describe('sendQuickMessage', () => {
   });
 
   it('requires a library image for an approved image-header template before dispatch', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, assigned_to: 'u1' });
+    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, assigned_to: 'u1', business_name: 'Green Valley School' });
     jest.mocked(listApprovedWhatsAppTemplates).mockResolvedValue([
-      { name: 'greetings', language: 'en_US', body: 'Hello', requiresHeaderImage: true },
+      { name: 'greetings', language: 'en_US', body: 'Hello {{business_name}} team', requiresHeaderImage: true, requiresBusinessName: true },
     ]);
     const metaTemplate = { name: 'greetings', language: 'en_US', recipientHasOptedIn: true as const };
     await expect(sendQuickMessage('lead1', { channel: 'whatsapp', metaTemplate }, actor))
@@ -543,7 +543,8 @@ describe('sendQuickMessage', () => {
     await sendQuickMessage('lead1', { channel: 'whatsapp', metaTemplate: { ...metaTemplate, headerImageFileId } }, actor);
     expect(getFile).toHaveBeenCalledWith(headerImageFileId);
     expect(dispatchOutbound).toHaveBeenCalledWith(expect.objectContaining({
-      metaTemplate: { name: 'greetings', language: 'en_US', headerImageUrl },
+      body: 'Hello Green Valley School team',
+      metaTemplate: { name: 'greetings', language: 'en_US', headerImageUrl, businessName: 'Green Valley School' },
     }));
   });
 

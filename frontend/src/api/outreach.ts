@@ -274,6 +274,7 @@ export interface MetaWhatsAppTemplate {
   language: string;
   body: string;
   requiresHeaderImage?: true;
+  requiresBusinessName?: true;
 }
 
 export function useMetaWhatsAppTemplates(enabled: boolean) {

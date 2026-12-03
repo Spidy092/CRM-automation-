@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { whatsAppTemplateButtons } from '../integrations/whatsapp/whatsapp-template-buttons';
+import {
+  META_BUSINESS_NAME_TOKEN,
+  supportsMetaTemplateBody,
+} from '../integrations/whatsapp/whatsapp-template-variables';
 
 export const metaTemplateId = z.string().regex(/^\d{1,30}$/);
 export const metaMediaFormat = z.enum(['IMAGE', 'DOCUMENT', 'VIDEO']);
@@ -13,29 +17,49 @@ const fixedText = (max: number) =>
       message: 'Template variables are not supported in this editor.',
     });
 
-export const metaTemplateContentSchema = z
+const metaTemplateContent = z
   .object({
     header: fixedText(60).optional(),
     headerFormat: metaMediaFormat.optional(),
-    body: fixedText(1024).refine(Boolean, 'Enter the template body.'),
+    body: z
+      .string()
+      .trim()
+      .min(1, 'Enter the template body.')
+      .max(1024)
+      .refine(supportsMetaTemplateBody, 'Use {{business_name}} once in the message body.'),
+    businessNameExample: fixedText(255).optional(),
     footer: fixedText(60).optional(),
     buttons: whatsAppTemplateButtons.optional(),
   })
   .strict();
 
-export const createMetaTemplateSchema = metaTemplateContentSchema.extend({
-  name: z
-    .string()
-    .min(1)
-    .max(512)
-    .regex(/^[a-z0-9_]+$/),
-  language: z
-    .string()
-    .min(2)
-    .max(24)
-    .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
-  category: z.enum(['UTILITY', 'MARKETING']),
-});
+const hasBusinessNameExample = (input: z.infer<typeof metaTemplateContent>): boolean =>
+  !input.body.includes(META_BUSINESS_NAME_TOKEN) || !!input.businessNameExample;
+const requiredExample = {
+  path: ['businessNameExample'],
+  message: 'Enter a sample institution name for Meta review.',
+};
+
+export const metaTemplateContentSchema = metaTemplateContent.refine(
+  hasBusinessNameExample,
+  requiredExample,
+);
+
+export const createMetaTemplateSchema = metaTemplateContent
+  .extend({
+    name: z
+      .string()
+      .min(1)
+      .max(512)
+      .regex(/^[a-z0-9_]+$/),
+    language: z
+      .string()
+      .min(2)
+      .max(24)
+      .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
+    category: z.enum(['UTILITY', 'MARKETING']),
+  })
+  .refine(hasBusinessNameExample, requiredExample);
 
 const webhookId = z.union([
   metaTemplateId,

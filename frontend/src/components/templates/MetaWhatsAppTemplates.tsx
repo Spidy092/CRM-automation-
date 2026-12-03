@@ -40,6 +40,7 @@ interface ManagedTemplate {
 
 const queryKey = ['templates', 'meta-whatsapp'];
 const path = '/templates/meta-whatsapp';
+const businessNameToken = '{{business_name}}';
 const fixedText = (max: number) =>
   z.string().trim().max(max).refine((value) => !value.includes('{{'), 'Enter fixed text without variables.');
 const formSchema = z.object({
@@ -48,7 +49,9 @@ const formSchema = z.object({
   category: z.enum(['MARKETING', 'UTILITY']),
   header: fixedText(60),
   headerFormat: z.enum(['TEXT', 'IMAGE', 'DOCUMENT', 'VIDEO']),
-  body: fixedText(1024).refine(Boolean, 'Enter the template body.'),
+  body: z.string().trim().min(1, 'Enter the template body.').max(1024)
+    .refine((text) => !text.replace(businessNameToken, '').includes('{{'), 'Use {{business_name}} once in the message body.'),
+  businessNameExample: fixedText(255),
   footer: fixedText(60),
   buttons: z.array(z.object({
     type: z.enum(['URL', 'PHONE_NUMBER', 'QUICK_REPLY']),
@@ -164,8 +167,12 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
 }) {
   const queryClient = useQueryClient();
   const [sample, setSample] = useState<File | null>(null);
-  const { register, control, watch, handleSubmit, formState: { errors } } = useForm<FormValues>({
-    resolver: zodResolver(template ? formSchema.extend({ name: z.string(), language: z.string() }) : formSchema),
+  const schema = template ? formSchema.extend({ name: z.string(), language: z.string() }) : formSchema;
+  const { register, control, watch, setValue, handleSubmit, formState: { errors } } = useForm<FormValues>({
+    resolver: zodResolver(schema.refine(
+      (input) => !input.body.includes(businessNameToken) || !!input.businessNameExample,
+      { path: ['businessNameExample'], message: 'Enter a sample institution name for Meta review.' },
+    )),
     defaultValues: {
       name: template?.name ?? '',
       language: template?.language ?? 'en_US',
@@ -173,6 +180,7 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
       header: template?.header ?? '',
       headerFormat: template?.headerFormat ?? 'TEXT',
       body: template?.body ?? '',
+      businessNameExample: '',
       footer: template?.footer ?? '',
       buttons: template?.buttons?.map((button) => ({
         type: button.type,
@@ -184,9 +192,11 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
   const buttonFields = useFieldArray({ control, name: 'buttons' });
   const buttons = watch('buttons');
   const headerFormat = watch('headerFormat');
+  const body = watch('body');
+  const businessNameExample = watch('businessNameExample').trim();
   const media = headerFormat === 'TEXT' ? null : mediaFormats[headerFormat];
   const submit = useMutation({
-    mutationFn: async ({ name, language, category, headerFormat, buttons, ...content }: FormValues): Promise<void> => {
+    mutationFn: async ({ name, language, category, headerFormat, buttons, businessNameExample, ...content }: FormValues): Promise<void> => {
       const actionButtons = buttons.map(({ type, text, target }): TemplateButton => {
         if (type === 'URL') return { type, text, url: target };
         if (type === 'PHONE_NUMBER') return { type, text, phone_number: target };
@@ -194,6 +204,7 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
       });
       const payload = {
         ...content,
+        ...(content.body.includes(businessNameToken) && { businessNameExample }),
         ...(buttons.length ? { buttons: actionButtons } : {}),
         ...(headerFormat !== 'TEXT' ? { header: '', headerFormat } : {}),
         ...(!template ? { name, language, category } : {}),
@@ -256,6 +267,25 @@ function MetaTemplateEditor({ template, onClose, onSubmitted }: {
         <label className="block space-y-1 text-sm">Header (optional)<Input {...register('header')} maxLength={60} /></label>
       )}
       <label className="block space-y-1 text-sm">Message body<Textarea {...register('body')} rows={5} maxLength={1024} /></label>
+      <p className="text-xs text-slate-600">Use <code>{businessNameToken}</code> to insert the lead’s Business Name.</p>
+      {body.includes('[your institution]') && !body.includes(businessNameToken) && (
+        <Button type="button" variant="outline" size="sm" onClick={() => {
+          setValue('body', body.replace('[your institution]', businessNameToken), { shouldDirty: true, shouldValidate: true });
+        }}>Use lead’s Business Name</Button>
+      )}
+      {body.includes(businessNameToken) && (
+        <div className="space-y-2">
+          <label className="block space-y-1 text-sm">
+            Sample institution name for Meta review
+            <Input {...register('businessNameExample')} placeholder="Green Valley School" maxLength={255} />
+          </label>
+          {businessNameExample && (
+            <div aria-label="Sample message preview" className="whitespace-pre-wrap rounded-md border bg-white p-3 text-sm">
+              {body.replace(businessNameToken, () => businessNameExample)}
+            </div>
+          )}
+        </div>
+      )}
       <label className="block space-y-1 text-sm">Footer (optional)<Input {...register('footer')} maxLength={60} /></label>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Buttons (optional)</legend>

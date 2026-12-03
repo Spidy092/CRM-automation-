@@ -33,6 +33,24 @@ beforeEach(() => {
   jest.mocked(uploadMetaWhatsAppHeaderSample).mockResolvedValue('sample-handle');
 });
 
+it('requires a sample and submits the named Business Name parameter to Meta', async () => {
+  const { headerFormat: _headerFormat, ...base } = data;
+  const input = { ...base, body: 'We hope the team at {{business_name}} is doing well.' };
+  expect(createMetaTemplateSchema.safeParse(input).success).toBe(false);
+  expect(createMetaTemplateSchema.safeParse({ ...input, body: 'Hello {{first_name}} team.' }).success).toBe(false);
+  await createManagedMetaTemplate(createMetaTemplateSchema.parse({
+    ...input, businessNameExample: 'Green Valley School',
+  }));
+  expect(submitMetaWhatsAppTemplate).toHaveBeenCalledWith(credentials, expect.objectContaining({
+    parameter_format: 'NAMED',
+    components: expect.arrayContaining([{
+      type: 'BODY',
+      text: input.body,
+      example: { body_text_named_params: [{ param_name: 'business_name', example: 'Green Valley School' }] },
+    }]),
+  }));
+});
+
 it('uploads the PDF sample and submits the header and buttons for review', async () => {
   const buffer = Buffer.from('%PDF-example');
   await createManagedMetaTemplate(createMetaTemplateSchema.parse(data), {

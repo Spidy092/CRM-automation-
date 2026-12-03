@@ -53,6 +53,7 @@ import {
 } from '../templates/templateDesign';
 import { dispatchOutbound } from '../integrations/dispatch';
 import { listApprovedWhatsAppTemplates } from '../integrations/whatsapp/whatsapp.connector';
+import { META_BUSINESS_NAME_TOKEN } from '../integrations/whatsapp/whatsapp-template-variables';
 import { createOutreachUnsubscribeUrl } from './unsubscribe.service';
 
 export { listApprovedWhatsAppTemplates };
@@ -623,6 +624,7 @@ export async function sendQuickMessage(
   let templateId: string | null = input.templateId ?? null;
   let attachments: NonNullable<Awaited<ReturnType<typeof findTemplateById>>>['attachments'] = [];
   let headerImageUrl: string | undefined;
+  let businessName: string | undefined;
 
   if (input.metaTemplate) {
     assertAccess(lead.assigned_to, toLeadActor(actor), true);
@@ -653,6 +655,13 @@ export async function sendQuickMessage(
     }
 
     message = template.body;
+    if (template.requiresBusinessName) {
+      const savedBusinessName = lead.business_name?.replace(/\s+/g, ' ').trim();
+      if (!savedBusinessName)
+        throw new AppError('Add a Business Name to this lead before sending.', 422);
+      businessName = savedBusinessName;
+      message = message.replace(META_BUSINESS_NAME_TOKEN, () => savedBusinessName);
+    }
     dispatchBody = message;
   } else if (input.templateId) {
     const template = await findTemplateById(input.templateId);
@@ -726,6 +735,7 @@ export async function sendQuickMessage(
         name: input.metaTemplate.name,
         language: input.metaTemplate.language,
         ...(headerImageUrl && { headerImageUrl }),
+        ...(businessName && { businessName }),
       },
     }),
   });

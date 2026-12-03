@@ -19,6 +19,11 @@ import { findByName } from '../integrations.repository';
 import { findCredentialsById } from '../integrations.repository';
 import { loggedFetch, type ConnectorResult } from '../connector.base';
 import { whatsAppTemplateButtons } from './whatsapp-template-buttons';
+import {
+  META_BUSINESS_NAME,
+  META_BUSINESS_NAME_TOKEN,
+  supportsMetaTemplateBody,
+} from './whatsapp-template-variables';
 
 export const WHATSAPP_PROVIDER_NAME = 'whatsapp';
 
@@ -52,6 +57,7 @@ export interface SendMessageInput {
   templateName?: string;
   templateLanguage?: string;
   templateVariables?: string[];
+  templateBusinessName?: string;
   templateHeaderImageUrl?: string;
   /** When set, sends an image/document message instead of plain text —
    *  the Cloud API allows only one message "type" per call, so a media
@@ -130,6 +136,9 @@ export async function sendMessage(
             caption: input.body || undefined,
           };
   } else if (input.templateName) {
+    const bodyParameters = input.templateBusinessName
+      ? [{ type: 'text', parameter_name: META_BUSINESS_NAME, text: input.templateBusinessName }]
+      : input.templateVariables?.map((text) => ({ type: 'text', text }));
     const components = [
       ...(input.templateHeaderImageUrl
         ? [
@@ -139,14 +148,7 @@ export async function sendMessage(
             },
           ]
         : []),
-      ...(input.templateVariables
-        ? [
-            {
-              type: 'body',
-              parameters: input.templateVariables.map((text) => ({ type: 'text', text })),
-            },
-          ]
-        : []),
+      ...(bodyParameters ? [{ type: 'body', parameters: bodyParameters }] : []),
     ];
     payload.type = 'template';
     payload.template = {
@@ -225,6 +227,7 @@ export interface ApprovedWhatsAppTemplate {
   language: string;
   body: string;
   requiresHeaderImage?: true;
+  requiresBusinessName?: true;
 }
 
 type MetaTemplate = z.infer<typeof templatePageSchema>['data'][number];
@@ -288,13 +291,14 @@ export async function readMetaWhatsAppCatalog(
   }
 }
 
-export function isFixedTextMetaTemplate(template: MetaTemplate, allowMedia = false): boolean {
+export function isSupportedMetaTemplate(template: MetaTemplate, allowMedia = false): boolean {
   const types = new Set(template.components.map(({ type }) => type));
   return (
     types.has('BODY') &&
     types.size === template.components.length &&
     template.components.every(({ type, format, text, buttons }) => {
       if (type === 'BUTTONS') return whatsAppTemplateButtons.safeParse(buttons).success;
+      if (type === 'BODY') return !!text && supportsMetaTemplateBody(text);
       if (
         allowMedia &&
         type === 'HEADER' &&
@@ -303,7 +307,7 @@ export function isFixedTextMetaTemplate(template: MetaTemplate, allowMedia = fal
         return true;
       }
       return (
-        (type === 'BODY' || type === 'FOOTER' || (type === 'HEADER' && format === 'TEXT')) &&
+        (type === 'FOOTER' || (type === 'HEADER' && format === 'TEXT')) &&
         !!text &&
         !text.includes('{{')
       );
@@ -320,7 +324,7 @@ export async function listApprovedWhatsAppTemplates(
       (template) =>
         template.status === 'APPROVED' &&
         (!name || template.name === name) &&
-        isFixedTextMetaTemplate(template, true) &&
+        isSupportedMetaTemplate(template, true) &&
         !template.components.some(
           ({ type, format }) => type === 'HEADER' && (format === 'DOCUMENT' || format === 'VIDEO'),
         ) &&
@@ -335,6 +339,11 @@ export async function listApprovedWhatsAppTemplates(
       body: components.flatMap(({ text }) => (text ? [text] : [])).join('\n'),
       ...(components.some(({ type, format }) => type === 'HEADER' && format === 'IMAGE')
         ? { requiresHeaderImage: true as const }
+        : {}),
+      ...(components.some(
+        ({ type, text }) => type === 'BODY' && text?.includes(META_BUSINESS_NAME_TOKEN),
+      )
+        ? { requiresBusinessName: true as const }
         : {}),
     }));
 }

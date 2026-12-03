@@ -84,7 +84,7 @@ describe('QuickResponseModal error handling regression', () => {
 
   it('requires an image selection and opt-in for the approved greetings template', async () => {
     vi.mocked(useMetaWhatsAppTemplates).mockReturnValue({
-      data: [{ name: 'greetings', language: 'en_US', body: 'Hello!', requiresHeaderImage: true }],
+      data: [{ name: 'greetings', language: 'en_US', body: 'Hello {{business_name}} team!', requiresHeaderImage: true, requiresBusinessName: true }],
     } as ReturnType<typeof useMetaWhatsAppTemplates>);
     vi.mocked(useFiles).mockReturnValue({
       data: [{ id: 'logo-id', filename: 'swaragh-logo.png', mime_type: 'image/png', size_bytes: 900, url: 'https://example.com/logo.png' }],
@@ -94,6 +94,7 @@ describe('QuickResponseModal error handling regression', () => {
     renderWithProviders(<QuickResponseModal lead={lead} onClose={vi.fn()} />);
     await user.click(screen.getByRole('tab', { name: 'Meta templates' }));
     await user.selectOptions(screen.getByLabelText('Approved Meta template'), 'greetings:en_US');
+    expect(screen.getByText('Hello Acme Inc team!')).toBeInTheDocument();
     const send = screen.getByRole('button', { name: 'Send Meta template' });
     await user.click(screen.getByRole('checkbox', { name: /recipient opted in/ }));
     expect(send).toBeDisabled();

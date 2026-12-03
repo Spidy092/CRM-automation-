@@ -55,7 +55,7 @@ export interface DispatchInput {
    *  WhatsApp media). Not supported for SMS (MMS) or the OpenWA fallback path
    *  — see the 'whatsapp' case below for why. */
   attachments?: DispatchAttachment[];
-  metaTemplate?: { name: string; language: string; headerImageUrl?: string };
+  metaTemplate?: { name: string; language: string; headerImageUrl?: string; businessName?: string };
 }
 
 export interface DispatchOutcome {
@@ -143,6 +143,9 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
             templateLanguage: input.metaTemplate.language,
             ...(input.metaTemplate.headerImageUrl && {
               templateHeaderImageUrl: input.metaTemplate.headerImageUrl,
+            }),
+            ...(input.metaTemplate.businessName && {
+              templateBusinessName: input.metaTemplate.businessName,
             }),
           }),
           media: firstAttachment
