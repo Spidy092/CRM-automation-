@@ -95,6 +95,7 @@ export async function listTemplatesHandler(
       approval_status: parsed.approval_status,
       search: parsed.search,
       includeArchived: parsed.include_archived,
+      excludeWhatsApp: parsed.exclude_whatsapp,
       archivedOnly: parsed.archived_only,
       createdBy: parsed.mine ? actorFromReq(req).id : undefined,
     });

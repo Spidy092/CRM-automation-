@@ -12,6 +12,7 @@ vi.mock('@/api/templates', () => ({
 
 vi.mock('@/api/outreach', () => ({
   useQuickSend: vi.fn(),
+  useMetaWhatsAppTemplates: vi.fn().mockReturnValue({ data: [] }),
 }));
 
 const useTemplatesMock = vi.mocked(useTemplates);

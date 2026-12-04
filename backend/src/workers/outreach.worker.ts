@@ -1056,6 +1056,10 @@ async function sendViaConnector(opts: {
     return { success: false, error: 'Template not approved' };
   }
 
+  if (opts.channel === 'whatsapp' && !template.meta_whatsapp) {
+    return { success: false, error: 'Choose a Meta-approved WhatsApp template.' };
+  }
+
   if (template.meta_whatsapp) {
     if (opts.channel !== 'whatsapp' || template.archived_at) {
       return {

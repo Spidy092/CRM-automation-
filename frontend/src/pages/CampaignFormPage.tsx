@@ -372,7 +372,7 @@ export function CampaignFormPage() {
   const templateNameById = new Map(allTemplates.map((t) => [t.id, t.name]));
   const templateById = new Map(allTemplates.map((t) => [t.id, t]));
   const approvedTemplateIds = new Set(
-    allTemplates.filter((t) => t.approval_status === 'approved').map((t) => t.id),
+    allTemplates.filter((t) => t.approval_status === 'approved' && (t.channel !== 'whatsapp' || t.meta_whatsapp)).map((t) => t.id),
   );
 
   const { data: existingCampaign, isLoading: isCampaignLoading } = useCampaign(id ?? '');

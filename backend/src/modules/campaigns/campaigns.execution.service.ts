@@ -169,6 +169,13 @@ export async function evaluateDispatchGate(input: {
         detail: 'Template is not approved.',
       };
     }
+    if (template.channel === 'whatsapp' && (!template.meta_whatsapp || template.archived_at)) {
+      return {
+        eligible: false,
+        reason: 'template_unapproved',
+        detail: 'Choose a Meta-approved WhatsApp template.',
+      };
+    }
     if (template.meta_whatsapp && (!lead.phone || lead.whatsapp_opt_in_phone !== lead.phone)) {
       return {
         eligible: false,

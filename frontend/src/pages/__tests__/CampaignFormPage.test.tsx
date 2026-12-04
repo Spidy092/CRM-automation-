@@ -187,10 +187,18 @@ describe('CampaignFormPage (wizard)', () => {
         success: true,
         data: String(url).startsWith('/templates?')
           ? [template]
-          : url === '/outreach/sequences' && saved ? [saved] : [],
+          : url === '/outreach/whatsapp/templates'
+            ? [{ name: 'greetings', language: 'en_US', body: template.body, requiresHeaderImage: true, bodyVariables: ['business_name'] }]
+            : url === '/files'
+              ? [{ id: 'image-file', filename: 'logo.png', url: 'https://example.com/logo.png', size_bytes: 900, mime_type: 'image/png' }]
+              : url === '/outreach/sequences' && saved ? [saved] : [],
       },
     }));
     vi.mocked(apiClient.post).mockImplementation(async (url, input) => {
+      if (url === '/templates/meta-whatsapp/link') {
+        expect(input).toEqual({ name: 'greetings', language: 'en_US', headerImageFileId: 'image-file' });
+        return { data: { success: true, data: template } };
+      }
       expect(url).toBe('/outreach/sequences');
       saved = { ...input as object, id: 'sequence-1' };
       return { data: { success: true, data: saved } };
@@ -203,12 +211,15 @@ describe('CampaignFormPage (wizard)', () => {
     expect(screen.queryByRole('button', { name: 'Write a new message' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose approved Meta template' })).toBeInTheDocument();
     expect(screen.queryByText(/Without a sequence the campaign/)).not.toBeInTheDocument();
-    const option = await screen.findByRole('option', { name: /Meta · greetings/ });
-    fireEvent.change(option.parentElement!, { target: { value: template.id } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose approved Meta template' }));
+    fireEvent.change(await screen.findByLabelText('Approved Meta template'), { target: { value: 'greetings:en_US' } });
+    fireEvent.change(await screen.findByLabelText('Header image from Files'), { target: { value: 'image-file' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use Meta template' }));
+    await screen.findByText(/Meta · greetings.*logo.png/);
     fireEvent.change(screen.getByLabelText(/Description/), { target: { value: 'WhatsApp introduction' } });
     fireEvent.click(screen.getByRole('button', { name: 'Next', exact: true }));
     expect(await screen.findByText('Create the sequence or cancel it before continuing.')).toBeInTheDocument();
-    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(apiClient.post).not.toHaveBeenCalledWith('/outreach/sequences', expect.anything());
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Sequence', exact: true }));
     await screen.findByText('Selected: School outreach — Message Content');

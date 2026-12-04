@@ -282,6 +282,9 @@ async function buildAutomationPreview(campaign: Campaign, mockMode = false): Pro
             `${label}: template channel (${template.channel}) does not match the sequence step (${step.channel}).`,
           );
         }
+        if (step.channel === 'whatsapp' && !template.meta_whatsapp) {
+          templateIssues.push(`${label}: choose a Meta-approved WhatsApp template.`);
+        }
         if (template.meta_whatsapp) {
           if (step === rawStep) firstStepUsesMeta = true;
           if (template.archived_at) {

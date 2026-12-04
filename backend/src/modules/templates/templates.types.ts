@@ -108,6 +108,7 @@ export interface TemplateListFilters {
   search?: string;
   /** When true, include archived templates; otherwise they are hidden. */
   includeArchived?: boolean;
+  excludeWhatsApp?: boolean;
   /** When true, only archived templates are returned. */
   archivedOnly?: boolean;
   /** Filter to templates created by a specific user ("mine"). */

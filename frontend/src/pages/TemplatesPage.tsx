@@ -69,7 +69,7 @@ export function TemplatesPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
-  const [showMetaTemplates, setShowMetaTemplates] = useState(false);
+  const [showMetaTemplates, setShowMetaTemplates] = useState(true);
   const [tab, setTab] = useState<GalleryTab>('all');
   const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState<string>('');
@@ -86,6 +86,7 @@ export function TemplatesPage() {
     limit: pageSize,
     cursor: cursors[page] || undefined,
     include_archived: showArchived || undefined,
+    exclude_whatsapp: true,
     mine: tab === 'mine' || undefined,
   }, { enabled: tab !== 'saved-snippets' });
 
@@ -324,7 +325,6 @@ export function TemplatesPage() {
               </div>
               <select value={channelFilter} onChange={(e) => { setChannelFilter(e.target.value); resetPaging(); }} className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm" aria-label="Filter by channel">
                 <option value="">All Channels</option>
-                <option value="whatsapp">WhatsApp</option>
                 <option value="email">Email</option>
                 <option value="sms">SMS</option>
                 <option value="phone_call">Phone Call</option>
