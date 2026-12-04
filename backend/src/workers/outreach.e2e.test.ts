@@ -70,6 +70,10 @@ jest.mock('../modules/campaigns/campaigns.repository', () => ({
 jest.mock('../modules/integrations/dispatch', () => ({
   dispatchOutbound: jest.fn(),
 }));
+jest.mock('../modules/outreach/meta-whatsapp-template', () => ({
+  resolveMetaWhatsAppTemplate: jest.fn(),
+  personalizeMetaWhatsAppTemplate: jest.fn(() => ({ message: 'Hello Acme' })),
+}));
 jest.mock('../modules/outreach/outreach.prompt', () => ({
   personalizeMessage: jest.fn(),
 }));
@@ -87,6 +91,7 @@ import {
 } from '../modules/campaigns/campaigns.repository';
 import { findTemplateById } from '../modules/templates/templates.repository';
 import { dispatchOutbound } from '../modules/integrations/dispatch';
+import { resolveMetaWhatsAppTemplate } from '../modules/outreach/meta-whatsapp-template';
 import { personalizeMessage } from '../modules/outreach/outreach.prompt';
 import { enqueueOutreachDispatch, enqueueOutreachFollowUp } from './queue';
 
@@ -137,6 +142,7 @@ const MOCK_LEAD = {
   id: 'lead-e2e',
   business_name: 'Acme',
   phone: '+12025551234',
+  whatsapp_opt_in_phone: '+12025551234',
   email: 'acme@example.com',
   status: 'active',
   assigned_to: 'rep-1',
@@ -148,6 +154,7 @@ const MOCK_TEMPLATE = {
   body: 'Hello {business_name}',
   subject: 'Outreach',
   channel: 'whatsapp',
+  meta_whatsapp: { name: 'greetings', language: 'en_US', businessAccountId: '123456' },
 };
 
 beforeEach(() => {
@@ -156,7 +163,15 @@ beforeEach(() => {
   (createLog as jest.Mock<any>).mockResolvedValue(MOCK_LOG);
   (updateLogStatus as jest.Mock<any>).mockResolvedValue({ ...MOCK_LOG, status: 'sent' });
   (findLeadById as jest.Mock<any>).mockResolvedValue(MOCK_LEAD);
-  (findTemplateById as jest.Mock<any>).mockResolvedValue(MOCK_TEMPLATE);
+  (findTemplateById as jest.Mock<any>).mockImplementation(async (id: string) => {
+    if (id === 'tmpl-1') return MOCK_TEMPLATE;
+    if (id === 'tmpl-2') return { ...MOCK_TEMPLATE, id, channel: 'email', meta_whatsapp: null };
+    if (id === 'tmpl-3') return { ...MOCK_TEMPLATE, id, channel: 'sms', meta_whatsapp: null };
+    return null;
+  });
+  jest.mocked(resolveMetaWhatsAppTemplate).mockResolvedValue({
+    template: { name: 'greetings', language: 'en_US', body: 'Hello' },
+  });
   (personalizeMessage as jest.Mock<any>).mockResolvedValue({ message: 'Hello Acme' });
   (dispatchOutbound as jest.Mock<any>).mockResolvedValue({
     ok: true,
@@ -194,7 +209,11 @@ describe('3-step sequence: WhatsApp → Email → SMS', () => {
 
     expect(createLog).toHaveBeenCalledWith(expect.objectContaining({ channel: 'whatsapp' }));
     expect(dispatchOutbound).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'whatsapp', destination: MOCK_LEAD.phone }),
+      expect.objectContaining({
+        channel: 'whatsapp',
+        destination: MOCK_LEAD.phone,
+        metaTemplate: expect.objectContaining({ name: 'greetings', language: 'en_US' }),
+      }),
     );
     expect(updateLogStatus).toHaveBeenCalledWith('log-1', 'sent', expect.anything());
     expect(enqueueOutreachFollowUp).toHaveBeenCalledWith(
