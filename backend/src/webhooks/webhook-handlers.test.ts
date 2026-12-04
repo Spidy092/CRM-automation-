@@ -34,6 +34,7 @@ const mockedCancelPendingOutreachJobs = cancelPendingOutreachJobs as jest.Mock;
 const mockedEnqueueLeadEvent = enqueueLeadEvent as jest.Mock;
 jest.mock('../shared/utils/db', () => ({
   pool: { query: (...args: unknown[]) => mockQuery(...args) },
+  query: (...args: unknown[]) => mockQuery(...args),
   queryOne: (...args: unknown[]) => mockQueryOne(...args),
 }));
 
@@ -206,7 +207,7 @@ describe('handleWhatsAppStatus', () => {
     expect(result.action).toBe('status_updated');
     expect(mockQuery).toHaveBeenCalledWith(
       expect.stringContaining('UPDATE outreach_logs'),
-      expect.arrayContaining([logStatus, `wam:wam456`]),
+      expect.arrayContaining([logStatus, 'wam456', 'wam:wam456']),
     );
   });
 

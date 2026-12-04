@@ -258,6 +258,34 @@ export async function findLogsByLead(leadId: string, limit: number): Promise<Out
   );
 }
 
+export async function recordWhatsAppDeliveryStatus(
+  messageId: string,
+  status: 'sent' | 'delivered' | 'opened' | 'failed',
+  timestamp: Date | null,
+  errorMessage: string | null,
+): Promise<void> {
+  await query(
+    `UPDATE outreach_logs
+     SET status = $1,
+         delivered_at = CASE
+           WHEN $1 IN ('delivered', 'opened') THEN COALESCE(delivered_at, $4::timestamptz)
+           ELSE delivered_at
+         END,
+         opened_at = CASE WHEN $1 = 'opened' THEN COALESCE(opened_at, $4::timestamptz) ELSE opened_at END,
+         error_message = CASE WHEN $1 = 'failed' THEN $5 ELSE error_message END,
+         updated_at = NOW()
+     WHERE channel = 'whatsapp'
+       AND external_msg_id IN ($2, $3)
+       AND CASE
+         WHEN $1 = 'sent' THEN status = 'queued'
+         WHEN $1 IN ('delivered', 'failed') THEN status IN ('queued', 'sent')
+         WHEN $1 = 'opened' THEN status IN ('queued', 'sent', 'delivered')
+         ELSE false
+       END`,
+    [status, messageId, `wam:${messageId}`, timestamp, errorMessage],
+  );
+}
+
 export async function recordCampaignEmailMailboxEvent(
   messageId: string,
   recipient: string,

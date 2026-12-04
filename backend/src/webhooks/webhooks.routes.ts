@@ -183,9 +183,10 @@ router.post(
           res.status(400).send('Missing status id');
           return;
         }
+        // One signed batch can contain several updates for the same message ID.
         const { duplicate, id: eventId } = await ensureWebhookEvent(
           'whatsapp',
-          `status:${wamId}`,
+          `status:${payloadDigest(rawBody)}`,
           body,
           signature,
         );
