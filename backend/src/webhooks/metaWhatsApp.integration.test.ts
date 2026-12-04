@@ -2,7 +2,8 @@ import { createHmac } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
 
-jest.mock('./webhook-handlers', () => ({}));
+jest.mock('../workers/queue', () => ({}));
+jest.mock('../shared/events/eventBus', () => ({}));
 jest.mock('./facebook-handlers', () => ({}));
 
 const databaseSocket = process.env.WHATSAPP_TEST_PG_SOCKET;
@@ -45,13 +46,27 @@ integration('WhatsApp template review webhook and PostgreSQL', () => {
     await db.query(`
       CREATE TYPE pg_temp.webhook_event_status AS ENUM ('received', 'processed', 'failed');
       CREATE TEMP TABLE webhook_events (
+        id UUID DEFAULT gen_random_uuid(),
         provider VARCHAR(50) NOT NULL,
         event_id VARCHAR(255) NOT NULL,
         raw_payload JSONB NOT NULL,
+        signature_header TEXT,
+        error_message TEXT,
+        lead_id UUID,
         status pg_temp.webhook_event_status NOT NULL,
         received_at TIMESTAMPTZ DEFAULT NOW(),
         processed_at TIMESTAMPTZ,
         UNIQUE (provider, event_id)
+      );
+      CREATE TEMP TABLE outreach_logs (
+        lead_id UUID DEFAULT gen_random_uuid(),
+        channel TEXT NOT NULL DEFAULT 'whatsapp',
+        external_msg_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'sent',
+        delivered_at TIMESTAMPTZ,
+        opened_at TIMESTAMPTZ,
+        error_message TEXT,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
   }, 30_000);
@@ -105,4 +120,41 @@ integration('WhatsApp template review webhook and PostgreSQL', () => {
     ]);
     await expect(db.query('SELECT event_id FROM webhook_events')).resolves.toHaveLength(3);
   });
+
+  it('records later statuses for the same message ID and preserves legacy references', async () => {
+    const raw = 'wamid.school-fixture';
+    const legacy = 'wamid.legacy-fixture';
+    await db.query('INSERT INTO outreach_logs (external_msg_id) VALUES ($1), ($2)', [
+      raw, `wam:${legacy}`,
+    ]);
+    const pushStatuses = (statuses: unknown[]) =>
+      submit([{ id: accountId, changes: [{ field: 'messages', value: { statuses } }] }]);
+    const sent = { id: raw, status: 'sent', timestamp: String(newer) };
+    await pushStatuses([sent]).expect(200);
+    await pushStatuses([sent]).expect(200);
+    const failed = {
+      id: legacy, status: 'failed', timestamp: String(newer + 2),
+      errors: [{ code: 131049, title: 'Delivery limited by Meta' }],
+    };
+    await pushStatuses([
+      { id: raw, status: 'delivered', timestamp: String(newer + 1) },
+      failed,
+    ]).expect(200);
+    await pushStatuses([failed]).expect(200);
+    await pushStatuses([{ ...sent, timestamp: String(newer + 3) }]).expect(200);
+
+    const rows = await db.query(
+      'SELECT external_msg_id, status, delivered_at, error_message FROM outreach_logs',
+    );
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        external_msg_id: raw, status: 'delivered', delivered_at: new Date((newer + 1) * 1000),
+      }),
+      expect.objectContaining({
+        external_msg_id: `wam:${legacy}`, status: 'failed',
+        error_message: 'WhatsApp 131049: Delivery limited by Meta',
+      }),
+    ]));
+  });
+
 });

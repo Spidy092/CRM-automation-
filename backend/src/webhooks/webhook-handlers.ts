@@ -17,6 +17,7 @@ import {
   enqueueLeadEvent,
 } from '../workers/queue';
 import { publishAIDomainEvent } from '../shared/events/eventBus';
+import { recordWhatsAppDeliveryStatus } from '../modules/outreach/outreach.repository';
 import { upsertReplyTask } from '../modules/outreach/outreach.service';
 import { buildPendingReplyTaskSpec, resolveDueAt } from '../modules/ai-reply/ai-reply.tasks';
 import { findLeadById } from '../modules/leads/leads.repository';
@@ -263,63 +264,46 @@ export async function handleWhatsAppMessage(
 /**
  * Handle WhatsApp message status update (sent, delivered, read, failed).
  */
+const whatsAppDeliveryStatus = z.object({
+  id: z.string().min(1),
+  status: z.enum(['sent', 'delivered', 'read', 'failed']),
+  timestamp: z
+    .string()
+    .regex(/^\d{1,10}$/)
+    .optional(),
+  errors: z.array(z.object({ code: z.number().int(), title: z.string().optional() })).optional(),
+});
+
 export async function handleWhatsAppStatus(
   payload: Record<string, unknown>,
 ): Promise<WebhookResult> {
   const entry = (payload.entry as unknown[])?.[0] as Record<string, unknown> | undefined;
   const change = (entry?.changes as unknown[])?.[0] as Record<string, unknown> | undefined;
   const value = change?.value as Record<string, unknown> | undefined;
-  const statuses = value?.statuses as unknown[] | undefined;
+  const statuses = value?.statuses;
 
-  if (!statuses || statuses.length === 0) {
+  if (!Array.isArray(statuses) || statuses.length === 0) {
     return { action: 'noop', details: 'No statuses in payload' };
   }
 
-  for (const s of statuses) {
-    const status = s as Record<string, unknown>;
-    const wamId = status.id as string;
-    const waStatus = status.status as string; // sent, delivered, read, failed
-    const externalId = `wam:${wamId}`;
+  for (const rawStatus of statuses) {
+    const parsed = whatsAppDeliveryStatus.safeParse(rawStatus);
+    if (!parsed.success) continue;
 
-    // Map WhatsApp status to outreach_log status
-    let logStatus: string;
-    switch (waStatus) {
-      case 'sent':
-        logStatus = 'sent';
-        break;
-      case 'delivered':
-        logStatus = 'delivered';
-        break;
-      case 'read':
-        logStatus = 'opened';
-        break;
-      case 'failed':
-        logStatus = 'failed';
-        break;
-      default:
-        logStatus = waStatus;
-    }
-
-    const result = await pool.query(
-      `UPDATE outreach_logs SET status = $1, updated_at = NOW()
-       WHERE external_msg_id = $2
-         AND status != $1
-         AND status NOT IN ('replied', 'failed', 'bounced')
-         AND CASE
-           WHEN $1 = 'sent'      THEN status IN ('queued')
-           WHEN $1 = 'delivered'  THEN status IN ('queued', 'sent')
-           WHEN $1 = 'opened'     THEN status IN ('queued', 'sent', 'delivered')
-           WHEN $1 = 'clicked'    THEN status IN ('queued', 'sent', 'delivered', 'opened')
-           WHEN $1 = 'replied'    THEN status IN ('queued', 'sent', 'delivered', 'opened', 'clicked')
-           ELSE true
-         END
-       RETURNING lead_id`,
-      [logStatus, externalId],
+    const { id, status, timestamp, errors } = parsed.data;
+    const error = errors?.[0];
+    const errorMessage =
+      status === 'failed'
+        ? error
+          ? `WhatsApp ${error.code}${error.title ? `: ${error.title.slice(0, 500)}` : ''}`
+          : 'WhatsApp reported that delivery failed.'
+        : null;
+    await recordWhatsAppDeliveryStatus(
+      id,
+      status === 'read' ? 'opened' : status,
+      timestamp ? new Date(Number(timestamp) * 1000) : null,
+      errorMessage,
     );
-
-    if (result.rowCount && result.rowCount > 0) {
-      logger.info('WhatsApp status updated', { wamId, waStatus, logStatus });
-    }
   }
 
   return { action: 'status_updated', details: `Processed ${statuses.length} status updates` };
