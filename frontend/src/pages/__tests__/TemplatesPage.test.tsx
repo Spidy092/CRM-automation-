@@ -1,8 +1,12 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '@/lib/test-utils';
+import { apiClient } from '@/api/client';
+import { useTemplates } from '@/api/templates';
 import { useMessageSnippets } from '@/api/messages';
 import { TemplatesPage } from '../TemplatesPage';
+
+vi.mock('@/api/client', () => ({ apiClient: { get: vi.fn() } }));
 
 const { mockApproveMutateAsync, mockDeleteMutateAsync } = vi.hoisted(() => ({
   mockApproveMutateAsync: vi.fn().mockResolvedValue({}),
@@ -31,8 +35,8 @@ vi.mock('@/api/templates', () => ({
         },
         {
           id: '2',
-          name: 'WhatsApp Follow-up',
-          channel: 'whatsapp',
+          name: 'SMS Follow-up',
+          channel: 'sms',
           subject: null,
           body: 'Hi {{first_name}}, just following up...',
           variables: ['first_name'],
@@ -97,6 +101,15 @@ afterEach(() => {
 });
 
 describe('TemplatesPage', () => {
+  it('shows greetings once in the Meta catalog and excludes WhatsApp link rows from the gallery', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { data: [{ id: 'meta-1', name: 'greetings', language: 'en_US', category: 'MARKETING', status: 'APPROVED', body: 'Hello!' }] },
+    });
+    renderWithProviders(<TemplatesPage />);
+    expect(await screen.findAllByText('greetings', { exact: true })).toHaveLength(1);
+    expect(useTemplates).toHaveBeenCalledWith(expect.objectContaining({ exclude_whatsapp: true }), expect.anything());
+  });
+
   it('renders successfully', () => {
     const { container } = renderWithProviders(<TemplatesPage />);
     expect(container).toBeTruthy();
@@ -111,7 +124,8 @@ describe('TemplatesPage', () => {
     renderWithProviders(<TemplatesPage />);
     await new Promise((r) => setTimeout(r, 50));
     expect(document.body.textContent).toContain('Welcome Email');
-    expect(document.body.textContent).toContain('WhatsApp Follow-up');
+    expect(document.body.textContent).toContain('SMS Follow-up');
+    expect(useTemplates).toHaveBeenCalledWith(expect.objectContaining({ exclude_whatsapp: true }), expect.anything());
   });
 
   it('renders approval status badges', () => {

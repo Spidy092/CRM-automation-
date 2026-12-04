@@ -363,6 +363,8 @@ export function SequenceStepEditor({
   return (
     <fieldset className="min-w-0 space-y-3" disabled={link.isPending || createTemplate.isPending}>
       {steps.map((step, i) => {
+        const isWhatsApp = step.channel === 'whatsapp';
+        const selectedTemplate = step.templateId ? templateById.get(step.templateId) : undefined;
         const channelTemplates = templates.filter((template) => template.channel === step.channel);
         return (
           <div
@@ -438,7 +440,16 @@ export function SequenceStepEditor({
               <div className="col-span-1 space-y-1 sm:col-span-2">
                 <Label className="text-xs text-slate-500">Message *</Label>
 
-                {channelTemplates.length === 0 ? (
+                {isWhatsApp ? (
+                  selectedTemplate?.meta_whatsapp ? (
+                    <p className="text-xs text-slate-700">
+                      {selectedTemplate.name}
+                      {selectedTemplate.attachments[0] ? ` · ${selectedTemplate.attachments[0].filename}` : ''}
+                    </p>
+                  ) : step.templateId ? (
+                    <p className="text-xs text-amber-700">Replace this selection with a Meta-approved template.</p>
+                  ) : null
+                ) : channelTemplates.length === 0 ? (
                   <p className="text-xs text-slate-500">
                     No saved {CHANNEL_LABELS[step.channel] ?? step.channel} messages.
                   </p>
@@ -461,7 +472,7 @@ export function SequenceStepEditor({
                   </div>
                 )}
 
-                {allowInlineMessageCreation && (composingFor === i ? (
+                {allowInlineMessageCreation && !isWhatsApp && (composingFor === i ? (
                   <InlineTemplateComposer
                     createTemplate={createTemplate}
                     channel={step.channel}

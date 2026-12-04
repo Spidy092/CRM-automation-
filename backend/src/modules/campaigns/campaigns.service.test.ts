@@ -348,6 +348,21 @@ describe('launch / pause / resume', () => {
 });
 
 describe('Meta WhatsApp campaign preview', () => {
+  it('blocks a campaign with a CRM-only WhatsApp follow-up', async () => {
+    (findCampaignById as jest.Mock).mockResolvedValue({ ...baseCampaign, sequence_id: 'seq-1' });
+    (findSequenceById as jest.Mock).mockResolvedValue({
+      steps: [
+        { stepNumber: 1, channel: 'email', templateId: 'email' },
+        { stepNumber: 2, channel: 'whatsapp', templateId: 'local-whatsapp' },
+      ],
+    });
+    (findTemplateById as jest.Mock)
+      .mockResolvedValueOnce({ channel: 'email', approval_status: 'approved' })
+      .mockResolvedValueOnce({ channel: 'whatsapp', approval_status: 'approved' });
+    const preview = await getCampaignAutomationPreview('camp-1');
+    expect(preview.templateIssues).toContain('Step 2: choose a Meta-approved WhatsApp template.');
+  });
+
   it('checks live approval of greetings and lists leads with current phone opt-in', async () => {
     const selection = {
       name: 'greetings',

@@ -42,6 +42,7 @@ export const listTemplatesQuerySchema = z.object({
   approval_status: approvalStatusEnum.optional(),
   search: z.string().max(255).optional(),
   include_archived: queryBoolean.optional(),
+  exclude_whatsapp: queryBoolean.optional(),
   archived_only: queryBoolean.optional(),
   mine: queryBoolean.optional(),
 });

@@ -20,6 +20,7 @@ export async function findTemplates(
     conditions.push(`channel = $${i++}`);
     params.push(filters.channel);
   }
+  if (filters.excludeWhatsApp) conditions.push("channel <> 'whatsapp'");
   if (filters.approval_status) {
     conditions.push(`approval_status = $${i++}`);
     params.push(filters.approval_status);

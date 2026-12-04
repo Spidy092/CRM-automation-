@@ -84,10 +84,29 @@ export async function getSequence(id: string): Promise<SequenceRow> {
   return toSequenceResponse(row);
 }
 
+async function validateWhatsAppSteps(steps: SequenceInput['steps']): Promise<void> {
+  const ids = new Set(
+    steps.filter((step) => step.channel === 'whatsapp').map((step) => step.templateId),
+  );
+  for (const id of ids) {
+    const template = await findTemplateById(id);
+    if (
+      template?.channel !== 'whatsapp' ||
+      template.approval_status !== 'approved' ||
+      template.archived_at ||
+      !template.meta_whatsapp
+    ) {
+      throw new AppError('Choose a Meta-approved template for each WhatsApp step.', 422);
+    }
+    await resolveMetaWhatsAppTemplate(template.meta_whatsapp);
+  }
+}
+
 export async function createSequence(
   input: SequenceInput,
   actor: OutreachActor,
 ): Promise<SequenceRow> {
+  await validateWhatsAppSteps(input.steps);
   const row = await insertSequence({
     name: input.name,
     description: input.description ?? null,
@@ -114,6 +133,7 @@ export async function updateSequence(
   const before = await findSequenceById(id);
   if (!before) throw new AppError('Sequence not found', 404);
 
+  if (input.steps) await validateWhatsAppSteps(input.steps);
   const row = await updateSequenceRepo(id, {
     name: input.name,
     ...('description' in input ? { description: input.description ?? null } : {}),
@@ -572,6 +592,9 @@ export async function sendManualOutreach(
   if (!template) throw new AppError('Template not found', 404);
   if (template.approval_status !== 'approved') throw new AppError('Template is not approved', 400);
   if (template.channel !== input.channel) throw new AppError('Template channel mismatch', 400);
+  if (input.channel === 'whatsapp' && !template.meta_whatsapp) {
+    throw new AppError('Choose a Meta-approved WhatsApp template.', 422);
+  }
 
   const destination = destinationForChannel(lead, input.channel);
   if (!destination) throw new AppError('Lead has no destination for this channel', 400);
@@ -613,6 +636,9 @@ export async function sendQuickMessage(
   input: QuickSendInput,
   actor: OutreachActor,
 ): Promise<OutreachLogRow> {
+  if (input.channel === 'whatsapp' && !input.metaTemplate) {
+    throw new AppError('Choose a Meta-approved WhatsApp template.', 422);
+  }
   const lead = await findLeadById(leadId);
   if (!lead) throw new AppError('Lead not found', 404);
   if (lead.status === 'opted_out') {

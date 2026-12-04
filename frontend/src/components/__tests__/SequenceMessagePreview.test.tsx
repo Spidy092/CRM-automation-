@@ -317,12 +317,17 @@ it('locks step edits and Meta selection while the local message is saving', asyn
   try {
     const onChange = vi.fn();
     renderWithProviders(<SequenceStepEditor steps={steps} onChange={onChange} />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Write a new message' })[0]);
-    fireEvent.change(screen.getByPlaceholderText('WhatsApp — step message'), {
+    const newMessageButtons = screen.getAllByRole('button', { name: 'Write a new message' });
+    expect(newMessageButtons).toHaveLength(1);
+    fireEvent.click(newMessageButtons[0]);
+    fireEvent.change(screen.getByPlaceholderText('Email — step message'), {
       target: { value: 'Local message' },
     });
     fireEvent.change(screen.getByPlaceholderText(/Hi \{\{first_name\}\}/), {
       target: { value: 'Hello' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Quick question about {{company}}'), {
+      target: { value: 'Hello from the team' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save & use' }));
 
@@ -333,8 +338,8 @@ it('locks step edits and Meta selection while the local message is saving', asyn
     finishSave();
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith([
-      { ...steps[0], templateId: 'saved-local' },
-      steps[1],
+      steps[0],
+      { ...steps[1], templateId: 'saved-local' },
     ]));
   } finally {
     get.mockRestore();

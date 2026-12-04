@@ -169,6 +169,18 @@ describe('getSequence', () => {
 describe('createSequence', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  it('rejects a locally approved WhatsApp step before saving the sequence', async () => {
+    (findTemplateById as jest.Mock).mockResolvedValue({
+      channel: 'whatsapp',
+      approval_status: 'approved',
+    });
+    const steps = [{ ...baseSeq.steps[0], channel: 'whatsapp' as const }];
+    await expect(createSequence({ name: 'Welcome', steps }, actor)).rejects.toMatchObject({
+      statusCode: 422,
+    });
+    expect(insertSequence).not.toHaveBeenCalled();
+  });
+
   it('creates and audits', async () => {
     (insertSequence as jest.Mock).mockResolvedValue(baseSeq);
     const result = await createSequence({ name: 'Welcome', steps: baseSeq.steps }, actor);
@@ -472,6 +484,15 @@ describe('getLeadTimeline', () => {
 // ── Quick send ──────────────────────────────────────────────────────────────
 
 describe('sendQuickMessage', () => {
+  it('blocks free text and local WhatsApp templates at the send boundary', async () => {
+    await expect(
+      sendQuickMessage('lead1', { channel: 'whatsapp', body: 'Hello' }, actor),
+    ).rejects.toMatchObject({ statusCode: 422 });
+    await expect(
+      sendQuickMessage('lead1', { channel: 'whatsapp', templateId: 'local' }, actor),
+    ).rejects.toMatchObject({ statusCode: 422 });
+  });
+
   beforeEach(() => jest.clearAllMocks());
 
   const baseLead = {

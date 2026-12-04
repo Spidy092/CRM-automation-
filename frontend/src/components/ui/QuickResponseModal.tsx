@@ -73,14 +73,15 @@ export function QuickResponseModal({ lead, onClose }: Props) {
   const [search, setSearch] = useState('');
   const [skipReview, setSkipReview] = useState(false);
   const [reviewTemplate, setReviewTemplate] = useState<Template | null>(null);
-  const [composeMode, setComposeMode] = useState<'template' | 'custom' | 'meta'>('template');
+  const [composeMode, setComposeMode] = useState<'template' | 'custom'>('template');
+  const isWhatsApp = channel === 'whatsapp';
   const [customSubject, setCustomSubject] = useState('');
   const [customBody, setCustomBody] = useState('');
 
   const { data: templatesData, isLoading: templatesLoading } = useTemplates({
     channel: channel ?? undefined,
     approval_status: 'approved',
-  });
+  }, { enabled: !isWhatsApp });
   const templates = (templatesData?.items ?? []).filter((t) => {
     if (t.meta_whatsapp) return false;
     const q = search.trim().toLowerCase();
@@ -94,7 +95,7 @@ export function QuickResponseModal({ lead, onClose }: Props) {
   const handleChannelChange = (next: MessageChannel) => {
     setChannel(next);
     setReviewTemplate(null);
-    if (composeMode === 'meta' && next !== 'whatsapp') setComposeMode('template');
+    if (next === 'whatsapp') setComposeMode('template');
   };
 
   const doSend = async (input: Omit<QuickSendInput, 'leadId' | 'channel'>) => {
@@ -209,85 +210,73 @@ export function QuickResponseModal({ lead, onClose }: Props) {
                 })}
               </div>
 
-              <div className="mt-6 border-t border-slate-100 pt-4">
-                <label className="flex items-center gap-2 text-xs text-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={skipReview}
-                    onChange={(e) => setSkipReview(e.target.checked)}
-                    disabled={composeMode !== 'template'}
-                    className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
-                  />
-                  Skip template review step
-                </label>
-              </div>
+              {!isWhatsApp && (
+                <div className="mt-6 border-t border-slate-100 pt-4">
+                  <label className="flex items-center gap-2 text-xs text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={skipReview}
+                      onChange={(e) => setSkipReview(e.target.checked)}
+                      disabled={composeMode !== 'template'}
+                      className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                    />
+                    Skip template review step
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* Right: template selector or custom composer */}
             <div className="flex flex-1 flex-col overflow-hidden p-4">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <div className="flex rounded-md border border-slate-200 p-0.5" role="tablist" aria-label="Message type">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={composeMode === 'template'}
-                    onClick={() => {
-                      setComposeMode('template');
-                      setReviewTemplate(null);
-                    }}
-                    className={`rounded px-2.5 py-1 text-xs font-medium ${
-                      composeMode === 'template' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Approved templates
-                  </button>
-                  {channel === 'whatsapp' && (
+              {!isWhatsApp && (
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex rounded-md border border-slate-200 p-0.5" role="tablist" aria-label="Message type">
                     <button
                       type="button"
                       role="tab"
-                      aria-selected={composeMode === 'meta'}
+                      aria-selected={composeMode === 'template'}
                       onClick={() => {
-                        setComposeMode('meta');
+                        setComposeMode('template');
                         setReviewTemplate(null);
                       }}
                       className={`rounded px-2.5 py-1 text-xs font-medium ${
-                        composeMode === 'meta' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
+                        composeMode === 'template' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Meta templates
+                      Approved templates
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={composeMode === 'custom'}
-                    onClick={() => {
-                      setComposeMode('custom');
-                      setReviewTemplate(null);
-                    }}
-                    className={`rounded px-2.5 py-1 text-xs font-medium ${
-                      composeMode === 'custom' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Custom message
-                  </button>
-                </div>
-                {composeMode === 'template' && (
-                  <div className="relative w-48">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search templates..."
-                      aria-label="Search approved templates"
-                      className="w-full rounded-md border border-slate-200 py-1.5 pl-9 pr-3 text-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                    />
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={composeMode === 'custom'}
+                      onClick={() => {
+                        setComposeMode('custom');
+                        setReviewTemplate(null);
+                      }}
+                      className={`rounded px-2.5 py-1 text-xs font-medium ${
+                        composeMode === 'custom' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      Custom message
+                    </button>
                   </div>
-                )}
-              </div>
+                  {composeMode === 'template' && (
+                    <div className="relative w-48">
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search templates..."
+                        aria-label="Search approved templates"
+                        className="w-full rounded-md border border-slate-200 py-1.5 pl-9 pr-3 text-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
-              {composeMode === 'meta' ? (
+              {isWhatsApp ? (
                 <MetaWhatsAppComposer
                   destination={activeChannel?.destination(lead) ?? ''}
                   lead={lead}

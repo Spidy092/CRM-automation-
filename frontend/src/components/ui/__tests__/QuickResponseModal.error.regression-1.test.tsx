@@ -51,7 +51,6 @@ describe('QuickResponseModal error handling regression', () => {
     const user = userEvent.setup();
     renderWithProviders(<QuickResponseModal lead={lead} onClose={vi.fn()} />);
 
-    await user.click(screen.getByRole('tab', { name: 'Meta templates' }));
     await user.selectOptions(screen.getByLabelText('Approved Meta template'), 'hello_world:en_US');
     expect(screen.getByText('Hello from Meta')).toBeInTheDocument();
     const send = screen.getByRole('button', { name: 'Send Meta template' });
@@ -66,20 +65,11 @@ describe('QuickResponseModal error handling regression', () => {
     });
   });
 
-  it('shows the backend error body for a failed custom WhatsApp send', async () => {
-    const user = userEvent.setup();
-    const providerMessage = 'Quick send failed via whatsapp: Invalid OAuth access token';
-    mutateAsync.mockRejectedValueOnce({ response: { data: { error: providerMessage } } });
-
+  it('offers only the Meta template flow for WhatsApp', () => {
     renderWithProviders(<QuickResponseModal lead={lead} onClose={vi.fn()} />);
-
-    await user.click(screen.getByRole('tab', { name: 'Custom message' }));
-    await user.type(screen.getByPlaceholderText('Write a message to this lead...'), 'Hello');
-    await user.click(screen.getByRole('button', { name: 'Send custom message' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(providerMessage);
-    });
+    expect(screen.queryByRole('tab', { name: 'Custom message' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Approved templates' })).not.toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
   });
 
   it('requires an image selection and opt-in for the approved greetings template', async () => {
@@ -94,7 +84,6 @@ describe('QuickResponseModal error handling regression', () => {
     mutateAsync.mockResolvedValueOnce({});
     const user = userEvent.setup();
     renderWithProviders(<QuickResponseModal lead={{ ...lead, email: 'office@example.com', location: 'Bangalore' }} onClose={vi.fn()} />);
-    await user.click(screen.getByRole('tab', { name: 'Meta templates' }));
     await user.selectOptions(screen.getByLabelText('Approved Meta template'), 'greetings:en_US');
     expect(screen.getByText('Hello Alex, is Alex Johnson at Acme Inc in Bangalore still using office@example.com?')).toBeInTheDocument();
     const send = screen.getByRole('button', { name: 'Send Meta template' });

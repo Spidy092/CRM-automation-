@@ -21,6 +21,7 @@ interface TemplateFilters {
   limit?: number;
   cursor?: string;
   include_archived?: boolean;
+  exclude_whatsapp?: boolean;
   archived_only?: boolean;
   mine?: boolean;
 }
@@ -63,6 +64,7 @@ export function useTemplates(filters: TemplateFilters = {}, options: { enabled?:
       if (filters.approval_status) params.set('approval_status', filters.approval_status);
       if (filters.search) params.set('search', filters.search);
       if (filters.cursor) params.set('cursor', filters.cursor);
+      if (filters.exclude_whatsapp) params.set('exclude_whatsapp', 'true');
       if (filters.include_archived) params.set('include_archived', 'true');
       if (filters.archived_only) params.set('archived_only', 'true');
       if (filters.mine) params.set('mine', 'true');
