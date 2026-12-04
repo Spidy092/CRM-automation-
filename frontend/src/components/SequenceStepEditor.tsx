@@ -218,6 +218,7 @@ function MetaTemplatePicker({ link, onCreated, onCancel }: {
         <Button
           type="button"
           size="sm"
+          className="select-none selection:bg-primary-foreground/25 selection:text-primary-foreground"
           disabled={!selected || (selected.requiresHeaderImage && !imageId) || link.isPending}
           onClick={() => void save()}
         >
@@ -284,9 +285,11 @@ function DelayHoursInput({
 export function SequenceStepEditor({
   steps,
   onChange,
+  allowInlineMessageCreation = true,
 }: {
   steps: SequenceStep[];
   onChange: (steps: SequenceStep[]) => void;
+  allowInlineMessageCreation?: boolean;
 }) {
   const link = useLinkMetaWhatsAppTemplate();
   const createTemplate = useCreateTemplate();
@@ -458,7 +461,7 @@ export function SequenceStepEditor({
                   </div>
                 )}
 
-                {composingFor === i ? (
+                {allowInlineMessageCreation && (composingFor === i ? (
                   <InlineTemplateComposer
                     createTemplate={createTemplate}
                     channel={step.channel}
@@ -477,7 +480,7 @@ export function SequenceStepEditor({
                     <Pencil className="h-3 w-3" />
                     Write a new message
                   </button>
-                )}
+                ))}
 
                 {step.channel === 'whatsapp' && (
                   pickingMetaFor === i ? (
@@ -533,12 +536,14 @@ export function SequenceStepEditor({
 export function SequenceForm({
   initial,
   defaultName,
+  allowInlineMessageCreation,
   onSave,
   onCancel,
   isPending,
 }: {
   initial?: Sequence;
   defaultName?: string;
+  allowInlineMessageCreation?: boolean;
   onSave: (name: string, steps: SequenceStep[], description?: string) => void;
   onCancel: () => void;
   isPending: boolean;
@@ -585,7 +590,11 @@ export function SequenceForm({
 
       <div className="space-y-2">
         <Label>Steps (WhatsApp → Email → SMS → Phone Call)</Label>
-        <SequenceStepEditor steps={steps} onChange={setSteps} />
+        <SequenceStepEditor
+          steps={steps}
+          onChange={setSteps}
+          allowInlineMessageCreation={allowInlineMessageCreation}
+        />
       </div>
 
       {!hasName && <p className="text-xs text-amber-700">Enter a sequence name to save.</p>}

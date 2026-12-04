@@ -811,6 +811,7 @@ export function CampaignFormPage() {
                 <h3 className="mb-3 text-sm font-semibold text-slate-900">New Sequence</h3>
                 <SequenceForm
                   defaultName={name.trim()}
+                  allowInlineMessageCreation={false}
                   onSave={handleCreateSequence}
                   onCancel={() => setShowNewSequence(false)}
                   isPending={createSequence.isPending}

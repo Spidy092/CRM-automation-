@@ -200,6 +200,8 @@ describe('CampaignFormPage (wizard)', () => {
     await fillNameAndNext('School outreach');
     fireEvent.click(screen.getByRole('button', { name: 'Create new' }));
     expect(screen.getByLabelText('Sequence Name *')).toHaveValue('School outreach');
+    expect(screen.queryByRole('button', { name: 'Write a new message' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose approved Meta template' })).toBeInTheDocument();
     expect(screen.queryByText(/Without a sequence the campaign/)).not.toBeInTheDocument();
     const option = await screen.findByRole('option', { name: /Meta · greetings/ });
     fireEvent.change(option.parentElement!, { target: { value: template.id } });
