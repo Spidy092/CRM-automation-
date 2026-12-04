@@ -514,6 +514,10 @@ export function CampaignFormPage() {
   };
 
   const handleStepChange = async (next: number): Promise<void> => {
+    if (next !== step && showNewSequence) {
+      showToast('Create the sequence or cancel it before continuing.', 'error');
+      return;
+    }
     if (next >= LEADS_STEP) {
       const campaignId = await handleSave();
       if (!campaignId) return;
@@ -552,9 +556,9 @@ export function CampaignFormPage() {
     if (campaignId) navigate(`/campaigns/${campaignId}`);
   };
 
-  const handleCreateSequence = async (seqName: string, steps: SequenceStep[]) => {
+  const handleCreateSequence = async (seqName: string, steps: SequenceStep[], description?: string) => {
     try {
-      const created = await createSequence.mutateAsync({ name: seqName, steps });
+      const created = await createSequence.mutateAsync({ name: seqName, steps, description });
       setSequenceId(created.id);
       setShowNewSequence(false);
       showToast('Sequence created and attached to this campaign.', 'success');
@@ -739,8 +743,8 @@ export function CampaignFormPage() {
           <CardHeader>
             <CardTitle>Messages and follow-ups</CardTitle>
             <CardDescription>
-              Choose a saved set of messages, or create one. Use one email step for a single email; add more steps only if you need follow-ups.
-              Each step uses an approved template. Attach your portfolio PDF and images to that template; they are included when the email is sent.
+              Choose a saved sequence or create one. For WhatsApp, choose an approved Meta
+              template and select a header image when the template requires one.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -806,6 +810,8 @@ export function CampaignFormPage() {
               <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-4">
                 <h3 className="mb-3 text-sm font-semibold text-slate-900">New Sequence</h3>
                 <SequenceForm
+                  defaultName={name.trim()}
+                  allowInlineMessageCreation={false}
                   onSave={handleCreateSequence}
                   onCancel={() => setShowNewSequence(false)}
                   isPending={createSequence.isPending}
@@ -813,7 +819,7 @@ export function CampaignFormPage() {
               </div>
             )}
 
-            {!sequenceId && (
+            {!sequenceId && !showNewSequence && (
               <p className="flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 Without a sequence the campaign can be saved as a draft, but it cannot launch — no
@@ -1205,7 +1211,7 @@ export function CampaignFormPage() {
             Cancel
           </Button>
           {step > 0 && (
-            <Button type="button" variant="outline" onClick={() => goTo(step - 1)}>
+            <Button type="button" variant="outline" onClick={() => goTo(step - 1)} disabled={showNewSequence}>
               <ChevronLeft className="mr-1 h-4 w-4" />
               Back
             </Button>

@@ -218,6 +218,7 @@ function MetaTemplatePicker({ link, onCreated, onCancel }: {
         <Button
           type="button"
           size="sm"
+          className="select-none selection:bg-primary-foreground/25 selection:text-primary-foreground"
           disabled={!selected || (selected.requiresHeaderImage && !imageId) || link.isPending}
           onClick={() => void save()}
         >
@@ -284,9 +285,11 @@ function DelayHoursInput({
 export function SequenceStepEditor({
   steps,
   onChange,
+  allowInlineMessageCreation = true,
 }: {
   steps: SequenceStep[];
   onChange: (steps: SequenceStep[]) => void;
+  allowInlineMessageCreation?: boolean;
 }) {
   const link = useLinkMetaWhatsAppTemplate();
   const createTemplate = useCreateTemplate();
@@ -458,7 +461,7 @@ export function SequenceStepEditor({
                   </div>
                 )}
 
-                {composingFor === i ? (
+                {allowInlineMessageCreation && (composingFor === i ? (
                   <InlineTemplateComposer
                     createTemplate={createTemplate}
                     channel={step.channel}
@@ -477,7 +480,7 @@ export function SequenceStepEditor({
                     <Pencil className="h-3 w-3" />
                     Write a new message
                   </button>
-                )}
+                ))}
 
                 {step.channel === 'whatsapp' && (
                   pickingMetaFor === i ? (
@@ -532,26 +535,31 @@ export function SequenceStepEditor({
 
 export function SequenceForm({
   initial,
+  defaultName,
+  allowInlineMessageCreation,
   onSave,
   onCancel,
   isPending,
 }: {
   initial?: Sequence;
+  defaultName?: string;
+  allowInlineMessageCreation?: boolean;
   onSave: (name: string, steps: SequenceStep[], description?: string) => void;
   onCancel: () => void;
   isPending: boolean;
 }) {
-  const [name, setName] = useState(initial?.name ?? '');
+  const [name, setName] = useState(initial?.name ?? defaultName ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [steps, setSteps] = useState<SequenceStep[]>(
     initial?.steps ?? [{ stepNumber: 1, channel: 'whatsapp', delayHours: 0, templateId: null }],
   );
 
   const complete = stepsAreComplete(steps);
+  const hasName = Boolean(name.trim());
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !complete) return;
+    if (!hasName || !complete || isPending) return;
     onSave(name.trim(), steps, description.trim() || undefined);
   };
 
@@ -582,20 +590,25 @@ export function SequenceForm({
 
       <div className="space-y-2">
         <Label>Steps (WhatsApp → Email → SMS → Phone Call)</Label>
-        <SequenceStepEditor steps={steps} onChange={setSteps} />
+        <SequenceStepEditor
+          steps={steps}
+          onChange={setSteps}
+          allowInlineMessageCreation={allowInlineMessageCreation}
+        />
       </div>
 
-      {!complete && steps.length > 0 && (
+      {!hasName && <p className="text-xs text-amber-700">Enter a sequence name to save.</p>}
+      {!complete && (
         <p className="text-xs text-amber-700">
-          Every step needs an approved template before the sequence can be saved.
+          {steps.length ? 'Choose a message for every step to save.' : 'Add at least one step to save.'}
         </p>
       )}
 
       <div className="flex gap-2">
-        <Button type="submit" disabled={isPending || !name.trim() || !complete}>
+        <Button type="submit" disabled={isPending || !hasName || !complete}>
           {isPending ? 'Saving…' : initial ? 'Save Changes' : 'Create Sequence'}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
           Cancel
         </Button>
       </div>
