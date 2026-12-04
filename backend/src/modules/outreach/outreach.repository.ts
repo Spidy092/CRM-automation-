@@ -266,7 +266,7 @@ export async function recordWhatsAppDeliveryStatus(
 ): Promise<void> {
   await query(
     `UPDATE outreach_logs
-     SET status = $1,
+     SET status = $1::text::outreach_status,
          delivered_at = CASE
            WHEN $1 IN ('delivered', 'opened') THEN COALESCE(delivered_at, $4::timestamptz)
            ELSE delivered_at

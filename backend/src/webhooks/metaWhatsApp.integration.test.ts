@@ -45,6 +45,9 @@ integration('WhatsApp template review webhook and PostgreSQL', () => {
     app.use('/webhooks', webhooksRoutes);
     await db.query(`
       CREATE TYPE pg_temp.webhook_event_status AS ENUM ('received', 'processed', 'failed');
+      CREATE TYPE pg_temp.outreach_status AS ENUM (
+        'queued', 'sent', 'delivered', 'opened', 'clicked', 'replied', 'failed', 'bounced'
+      );
       CREATE TEMP TABLE webhook_events (
         id UUID DEFAULT gen_random_uuid(),
         provider VARCHAR(50) NOT NULL,
@@ -62,7 +65,7 @@ integration('WhatsApp template review webhook and PostgreSQL', () => {
         lead_id UUID DEFAULT gen_random_uuid(),
         channel TEXT NOT NULL DEFAULT 'whatsapp',
         external_msg_id TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'sent',
+        status pg_temp.outreach_status NOT NULL DEFAULT 'sent',
         delivered_at TIMESTAMPTZ,
         opened_at TIMESTAMPTZ,
         error_message TEXT,

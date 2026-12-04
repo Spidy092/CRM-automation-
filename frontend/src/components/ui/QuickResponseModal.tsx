@@ -102,7 +102,7 @@ export function QuickResponseModal({ lead, onClose }: Props) {
     if (!channel) return;
     try {
       await quickSend.mutateAsync({ leadId: lead.id, channel, ...input });
-      showToast('Message sent.');
+      showToast(channel === 'whatsapp' ? 'Submitted to WhatsApp. Delivery is unconfirmed.' : 'Message sent.');
       onClose();
     } catch (err) {
       showToast(getApiErrorMessage(err, 'Failed to send message.'), 'error');
