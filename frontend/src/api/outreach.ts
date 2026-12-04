@@ -318,7 +318,7 @@ export function useQuickSend() {
       return response.data.data;
     },
     onSuccess: (_, { leadId }) => {
-      queryClient.invalidateQueries({ queryKey: ['leads', leadId, 'timeline'] });
+      queryClient.invalidateQueries({ queryKey: ['leads', leadId, 'history'] });
       queryClient.invalidateQueries({ queryKey: ['leads', leadId, 'logs'] });
     },
   });

@@ -633,6 +633,8 @@ function HistoryEntryItem({
   const isNote = entry.source === 'activity' && entry.activity_type === 'note';
   const statusStyle =
     entry.source === 'message' ? (STATUS_STYLES[entry.status ?? ''] ?? STATUS_STYLES.pending) : '';
+  const statusLabel =
+    entry.channel === 'whatsapp' && entry.status === 'sent' ? 'Delivery unconfirmed' : entry.status;
 
   return (
     <li className="relative">
@@ -647,7 +649,7 @@ function HistoryEntryItem({
           <p className="text-sm font-medium text-slate-900">{entryTitle(entry)}</p>
           {entry.source === 'message' && entry.status && (
             <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${statusStyle}`}>
-              {entry.status}
+              {statusLabel}
             </span>
           )}
           {entry.is_pinned && (

@@ -66,6 +66,23 @@ beforeEach(() => {
 });
 
 describe('LeadHistory', () => {
+  it('distinguishes unconfirmed WhatsApp delivery from delivery and failure', () => {
+    mockedHistory.mockReturnValue(historyMock([
+      entry({ id: 'sent', source: 'message', channel: 'whatsapp', status: 'sent' }),
+      entry({ id: 'delivered', source: 'message', channel: 'whatsapp', status: 'delivered' }),
+      entry({
+        id: 'failed', source: 'message', channel: 'whatsapp', status: 'failed',
+        error_message: 'WhatsApp 130472: Recipient is part of a Meta experiment',
+      }),
+    ]));
+    renderWithProviders(<LeadHistory leadId="lead-1" />);
+
+    expect(screen.getByText('Delivery unconfirmed')).toBeDefined();
+    expect(screen.getByText('delivered')).toBeDefined();
+    expect(screen.getByText('failed')).toBeDefined();
+    expect(screen.getByText(/WhatsApp 130472/)).toBeDefined();
+  });
+
   it('defaults to the All activity tab and renders newest first', () => {
     mockedHistory.mockReturnValue(
       historyMock([
