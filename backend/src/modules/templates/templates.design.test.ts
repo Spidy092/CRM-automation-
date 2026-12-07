@@ -185,6 +185,29 @@ describe('prepareTemplateContent', () => {
     expect(prepared.html_body).not.toMatch(/<script|discard me|<style/);
   });
 
+  it.each(['School', 'PU College', 'College'])(
+    'capitalizes the first name in the saved %s email preview and delivery payload',
+    async (variant) => {
+      const body = '<p><strong>Dear</strong> {{first_name}},</p>';
+      const template = {
+        ...visualRow(),
+        name: `Swaragh Education — ${variant}`,
+        editor_mode: 'html',
+        body,
+        html_body: body,
+        text_body: 'Dear {{first_name}},',
+      };
+      (findTemplateById as jest.Mock).mockResolvedValue(template);
+      const values = { first_name: 'jordan' };
+      const expected = { html: '<p><strong>Dear</strong> Jordan,</p>', text: 'Dear Jordan,' };
+
+      await expect(previewTemplate('t1', values)).resolves.toMatchObject(expected);
+      expect(resolveEmailPayload(template, values)).toMatchObject(expected);
+      expect(resolveEmailPayload({ ...template, name: 'Other template' }, values).text)
+        .toBe('Dear jordan,');
+    },
+  );
+
   it('sanitizes custom HTML and distinguishes it from visual mode', () => {
     const out = prepareTemplateContent({
       channel: 'email',

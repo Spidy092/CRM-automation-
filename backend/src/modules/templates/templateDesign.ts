@@ -848,6 +848,7 @@ export function leadToVariableValues(lead: MinimalLeadForVariables): Record<stri
 }
 
 export interface SendableTemplate {
+  name?: string;
   editor_mode?: string | null;
   body: string;
   html_body?: string | null;
@@ -871,7 +872,10 @@ export function resolveEmailPayload(
     const education =
       template.editor_mode === 'html' ? reviewedEducationEmail(template.html_body) : null;
     const html = education?.html ?? template.html_body;
-    const bodyValues = education ? educationGreetingValues(values, education.fallback) : values;
+    const bodyValues =
+      template.editor_mode === 'html'
+        ? educationGreetingValues(values, template.name, education?.fallback)
+        : values;
     if (/\{\{\s*unsubscribe_link\s*\}\}/.test(template.html_body)) {
       try {
         const url = new URL(values.unsubscribe_link ?? '');

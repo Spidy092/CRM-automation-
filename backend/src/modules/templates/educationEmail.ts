@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
 
+const educationTemplateNames = new Set([
+  'Swaragh Education — School',
+  'Swaragh Education — PU College',
+  'Swaragh Education — College',
+]);
+
 // Recognize only the previously reviewed full documents and their personalized revisions.
 const reviewedGreetings = new Map([
   ['2f4d541211784581b40b80abfd6d5d7bd0e1e1db6d65ba323eaedfb96f2d7b55', 'School Management'],
@@ -26,10 +32,18 @@ export function reviewedEducationEmail(html: string): { html: string; fallback: 
 
 export function educationGreetingValues(
   values: Record<string, string>,
-  fallback: string,
+  templateName: string | undefined,
+  fallback?: string,
 ): Record<string, string> {
+  if (!fallback && (!templateName || !educationTemplateNames.has(templateName))) return values;
+
+  const firstName = values.first_name?.trim();
+  if (!firstName && !fallback) return values;
+
   return {
     ...values,
-    first_name: values.first_name?.trim() || values.business_name?.trim() || fallback,
+    first_name: firstName
+      ? firstName.replace(/^./u, (letter) => letter.toUpperCase())
+      : values.business_name?.trim() || fallback || '',
   };
 }
