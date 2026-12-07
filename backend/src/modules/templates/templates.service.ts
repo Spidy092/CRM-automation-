@@ -715,7 +715,10 @@ export async function previewTemplate(
     const education =
       template.editor_mode === 'html' ? reviewedEducationEmail(template.html_body) : null;
     const source = education?.html ?? template.html_body;
-    const bodyValues = education ? educationGreetingValues(values, education.fallback) : values;
+    const bodyValues =
+      template.editor_mode === 'html'
+        ? educationGreetingValues(values, template.name, education?.fallback)
+        : values;
     html = substituteVariables(source, bodyValues, true);
     text = substituteVariables(
       education
