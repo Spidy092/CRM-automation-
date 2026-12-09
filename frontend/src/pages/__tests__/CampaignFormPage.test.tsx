@@ -4,6 +4,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../lib/test-utils';
 import { CampaignFormPage } from '../CampaignFormPage';
 import { apiClient } from '../../api/client';
+import { useAuthStore } from '@/store/authStore';
 
 vi.mock('../../api/client', () => ({
   apiClient: {
@@ -27,6 +28,7 @@ const fillNameAndNext = async (name = 'Q3 Push') => {
 
 describe('CampaignFormPage (wizard)', () => {
   beforeEach(() => {
+    useAuthStore.getState().setUser({ id: 'admin-1', name: 'Admin', email: 'admin@example.com', role: 'admin' });
     vi.mocked(apiClient.get).mockReset();
     vi.mocked(apiClient.post).mockReset();
     vi.mocked(apiClient.put).mockReset();
@@ -304,7 +306,46 @@ describe('CampaignFormPage (wizard)', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /Who gets contacted/i })).toBeInTheDocument();
     });
-    expect(screen.getByPlaceholderText(/Search by business/i)).toBeInTheDocument();
+    expect(screen.getByText('Pick individual leads')).toBeInTheDocument();
+  });
+
+  it('previews existing pipeline leads across pages and adds only unenrolled matches', async () => {
+    const pipeline = { id: 'schools', name: 'Schools', stages: [{ id: 'new', name: 'New Lead' }] };
+    vi.mocked(apiClient.get).mockImplementation(async (url, config) => {
+      const pipelineQuery = url === '/leads' && config?.params.get('pipeline_id') === 'schools';
+      const second = config?.params.get('cursor') === 'next';
+      const data = url === '/pipelines' ? [pipeline]
+        : url === '/leads/tags' ? ['SchoolLeads']
+        : url === '/campaigns/campaign-1/leads' ? [{ lead_id: 'already' }]
+        : pipelineQuery ? (second ? [{ id: 'school-2' }] : [{ id: 'already' }, { id: 'school-1' }])
+        : [];
+      return { data: { success: true, data, meta: pipelineQuery ? { hasMore: !second, nextCursor: 'next' } : undefined } };
+    });
+    vi.mocked(apiClient.post).mockImplementation(async (url) => ({
+      data: { success: true, data: url === '/campaigns' ? { id: 'campaign-1' } : { added: 2, enqueued: 0 } },
+    }));
+
+    renderWithProviders(<CampaignFormPage />);
+    await fillNameAndNext();
+    fireEvent.click(screen.getByRole('button', { name: /^Next$/i }));
+    await screen.findByRole('heading', { name: 'Add from pipeline' });
+    fireEvent.change(screen.getByLabelText(/^Pipeline$/), { target: { value: 'schools' } });
+    fireEvent.change(screen.getByLabelText(/^Stage$/), { target: { value: 'new' } });
+    await screen.findByRole('option', { name: 'SchoolLeads' });
+    fireEvent.change(screen.getByLabelText(/^Tag$/), { target: { value: 'SchoolLeads' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview matching leads' }));
+    expect(await screen.findByText('3 active matches · 1 already enrolled · 2 to add')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/leads', expect.objectContaining({
+      params: expect.any(URLSearchParams),
+    }));
+    const previewRequest = vi.mocked(apiClient.get).mock.calls.find(([url, config]) =>
+      url === '/leads' && config?.params.get('stage_id') === 'new');
+    expect(previewRequest?.[1]?.params.get('exact_tag')).toBe('SchoolLeads');
+    expect(previewRequest?.[1]?.params.get('status')).toBe('active');
+    fireEvent.click(screen.getByRole('button', { name: 'Add all 2 matching leads' }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith(
+      '/campaigns/campaign-1/leads', { lead_ids: ['school-1', 'school-2'] },
+    ));
   });
 
   // ── Step 5: Review ─────────────────────────────────────────────────────
