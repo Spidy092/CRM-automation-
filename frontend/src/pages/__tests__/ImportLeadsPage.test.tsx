@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithProviders } from '@/lib/test-utils';
 import { ImportLeadsPage } from '../ImportLeadsPage';
+import { apiClient } from '@/api/client';
 
 vi.mock('@/api/client', () => {
   const genericData = Object.assign([
@@ -73,6 +74,29 @@ vi.mock('@/api/client', () => {
 });
 
 describe('ImportLeadsPage', () => {
+  it('shows linked cross-source candidates from a read-only import preview', async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({
+      data: { success: true, data: {
+        total: 1, created: 1, updated: 0, failed: 0, errors: [],
+        cross_source_matches: [{
+          row: 2, lead_id: 'existing-lead', business_name: 'Acme', source_platform: 'website',
+          channels: ['email', 'phone'], candidate_count: 2,
+        }],
+      } },
+    });
+    const { container } = renderWithProviders(<ImportLeadsPage />);
+    const input = container.querySelector('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(['business_name\nAcme'], 'leads.csv')] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+
+    const matches = await screen.findByRole('region', { name: 'Possible duplicates across sources' });
+    expect(within(matches).getByRole('link', { name: 'Acme' })).toHaveAttribute('href', '/leads/existing-lead');
+    expect(within(matches).getByText('email and phone')).toBeInTheDocument();
+    expect(within(matches).getByText('+1 possible matches')).toBeInTheDocument();
+    expect(vi.mocked(apiClient.post).mock.calls.at(-1)?.[1]?.get('preview')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Confirm import' })).toBeInTheDocument();
+  });
+
   it('renders successfully', async () => {
     const { container } = renderWithProviders(<ImportLeadsPage />);
     await new Promise(resolve => setTimeout(resolve, 50));

@@ -447,8 +447,8 @@ export async function updateLeadFields(
   };
 
   // Re-normalize identifiers when they changed.
-  if (input.email) merged.email = input.email.trim().toLowerCase();
-  if (input.phone) merged.phone = normalizePhone(input.phone);
+  if (input.email !== undefined) input.email = merged.email = input.email.trim().toLowerCase();
+  if (input.phone !== undefined) input.phone = merged.phone = normalizePhone(input.phone);
   if (input.additional_emails !== undefined) {
     input.additional_emails = input.additional_emails.map((email) => email.trim().toLowerCase());
   }
@@ -465,7 +465,11 @@ export async function updateLeadFields(
   input.custom_fields = result.sanitized;
 
   // If email/phone changed, ensure no dedup collision with a different lead.
-  if (input.email || input.phone) {
+  if (
+    input.email !== undefined ||
+    input.phone !== undefined ||
+    input.source_platform !== undefined
+  ) {
     const clash = await findExistingForDedup(
       merged.email,
       merged.phone,
@@ -501,6 +505,18 @@ export async function updateLeadFields(
     if (ownershipChanged && !applier) {
       throw new AppError('Ownership service is unavailable', 503);
     }
+    const stageChanged =
+      input.pipeline_stage_id !== undefined && input.pipeline_stage_id !== locked.pipeline_stage_id;
+    const destination =
+      stageChanged && input.pipeline_stage_id
+        ? await findStageById(input.pipeline_stage_id, client)
+        : null;
+    if (destination && locked.pipeline_stage_id) {
+      const origin = await findStageById(locked.pipeline_stage_id, client);
+      if (origin && origin.pipeline_id !== destination.pipeline_id) {
+        throw new AppError('Use the bulk move action to transfer a lead between pipelines', 400);
+      }
+    }
     let updated = await updateLead(id, includesOwner && applier ? fieldPatch : input, client);
 
     if (
@@ -523,8 +539,7 @@ export async function updateLeadFields(
 
       // Deals moved into (or out of) a Closed Won/Lost stage carry their
       // outcome automatically — see resolveStageOutcome() for the exact rules.
-      const stage = input.pipeline_stage_id ? await findStageById(input.pipeline_stage_id) : null;
-      const outcome = resolveStageOutcome(locked.status, stage);
+      const outcome = resolveStageOutcome(locked.status, destination);
       if (outcome) {
         updated = await updateLeadOutcome(id, outcome, client);
         await insertActivity(
@@ -572,7 +587,7 @@ export async function updateLeadFields(
         ipAddress: actor.ipAddress ?? null,
       }),
     );
-    queueLeadUpdateEvents(id, before, updated, effects, input);
+    queueLeadUpdateEvents(id, locked, updated, effects, input, destination?.pipeline_id);
 
     return { response: toLeadResponse(updated), postCommit: effects };
   });
@@ -592,6 +607,7 @@ function queueLeadUpdateEvents(
   updated: LeadRow,
   effects: PostCommitEffect[],
   input: Partial<LeadInput>,
+  pipelineId?: string,
 ): void {
   const changedFields = Object.keys(input).filter(
     (key) =>
@@ -615,6 +631,7 @@ function queueLeadUpdateEvents(
         payload: {
           fromStageId: before.pipeline_stage_id,
           toStageId: updated.pipeline_stage_id,
+          ...(pipelineId ? { pipelineId } : {}),
         },
       });
       return Promise.resolve();
@@ -810,24 +827,25 @@ export async function bulkUpdateLeads(
     patch.additional_phones = patch.additional_phones.map(normalizePhone);
   }
 
-  if (tagMode === 'append') {
+  if (tagMode === 'append' || tagMode === 'remove') {
     const leads = await findLeadsByIds(ids);
     for (const lead of leads) assertAccess(lead.assigned_to, actor, true);
     const tags = [...new Set((patch.tags ?? []).map((tag) => tag.trim()).filter(Boolean))];
     if (!tags.length) return 0;
-    const updated = await repoBulkUpdate(
-      leads.map((lead) => lead.id),
-      { tags },
-      true,
-    );
+    const leadIds = leads.map((lead) => lead.id);
+    const updated =
+      tagMode === 'append'
+        ? await repoBulkUpdate(leadIds, { tags }, true)
+        : await repoBulkUpdate(leadIds, { tags }, false, undefined, true);
     await writeAuditLog({
       userId: actor.id,
-      action: 'lead.bulk_tags_added',
+      action: tagMode === 'append' ? 'lead.bulk_tags_added' : 'lead.bulk_tags_removed',
       entityType: 'lead',
       entityId: 'bulk',
       newValue: { ids: leads.map((lead) => lead.id), tags, updated },
       ipAddress: actor.ipAddress ?? null,
     });
+    if (tagMode === 'remove') return updated;
     for (const lead of leads) {
       for (const tag of tags.filter((tag) => !(lead.tags ?? []).includes(tag))) {
         enqueueLeadDomainEvent({ event: 'lead.tag_added', leadId: lead.id, payload: { tag } });
@@ -855,57 +873,59 @@ export async function bulkUpdateLeads(
   const existing = await findLeadsByIds(ids);
   for (const lead of existing) assertAccess(lead.assigned_to, actor, true);
 
-  if (patch.pipeline_stage_id !== undefined && patch.pipeline_stage_id !== null) {
-    const targetStage = await findStageById(patch.pipeline_stage_id);
-    if (!targetStage) {
-      throw new AppError('Pipeline stage not found', 404);
-    }
-    const isTargetTerminal = targetStage.is_terminal_won || targetStage.is_terminal_lost;
+  const targetStageId = patch.pipeline_stage_id;
+  const updated = targetStageId
+    ? await withTransaction(async (client): Promise<number> => {
+        const targetStage = await findStageById(targetStageId, client);
+        if (!targetStage) throw new AppError('Pipeline stage not found', 404);
+        const isTargetTerminal = targetStage.is_terminal_won || targetStage.is_terminal_lost;
+        const lockedIds: string[] = [];
 
-    for (const leadId of ids) {
-      const lead = await findLeadById(leadId);
-      if (!lead) continue;
+        for (const leadId of [...new Set(ids)].sort()) {
+          const lead = await findLeadByIdForUpdate(leadId, client);
+          if (!lead) continue;
+          assertAccess(lead.assigned_to, actor, true);
+          lockedIds.push(leadId);
 
-      // H3: Cross-pipeline validation
-      if (lead.pipeline_stage_id) {
-        const currentStage = await findStageById(lead.pipeline_stage_id);
-        if (currentStage && currentStage.pipeline_id !== targetStage.pipeline_id) {
-          throw new AppError(
-            'Target stage belongs to a different pipeline than the lead’s current pipeline',
-            400,
-          );
+          if (lead.pipeline_stage_id === targetStageId) continue;
+          if (lead.pipeline_stage_id) {
+            const currentStage = await findStageById(lead.pipeline_stage_id, client);
+            if (currentStage && currentStage.pipeline_id !== targetStage.pipeline_id) {
+              throw new AppError(
+                'Target stage belongs to a different pipeline than the lead’s current pipeline',
+                400,
+              );
+            }
+          }
+          if (['won', 'lost', 'opted_out'].includes(lead.status) && !isTargetTerminal) {
+            throw new AppError(
+              'Cannot move a closed (won/lost/opted_out) lead to an active stage. Reopen the lead status first.',
+              400,
+            );
+          }
+
+          const outcome = resolveStageOutcome(lead.status, targetStage);
+          if (outcome) {
+            await updateLeadOutcome(leadId, outcome, client);
+            await insertActivity(
+              {
+                lead_id: leadId,
+                user_id: actor.id,
+                type: 'status_change',
+                metadata: {
+                  field: 'status',
+                  from: lead.status,
+                  to: outcome,
+                  reason: 'bulk_pipeline_stage_move',
+                },
+              },
+              client,
+            );
+          }
         }
-      }
-
-      // H1: Closed lead protection
-      const isLeadClosed = ['won', 'lost', 'opted_out'].includes(lead.status);
-      if (isLeadClosed && !isTargetTerminal) {
-        throw new AppError(
-          'Cannot move a closed (won/lost/opted_out) lead to an active stage. Reopen the lead status first.',
-          400,
-        );
-      }
-
-      // H2: Resolve stage outcome side-effects
-      const outcome = resolveStageOutcome(lead.status, targetStage);
-      if (outcome) {
-        await updateLeadOutcome(leadId, outcome);
-        await insertActivity({
-          lead_id: leadId,
-          user_id: actor.id,
-          type: 'status_change',
-          metadata: {
-            field: 'status',
-            from: lead.status,
-            to: outcome,
-            reason: 'bulk_pipeline_stage_move',
-          },
-        });
-      }
-    }
-  }
-
-  const updated = await repoBulkUpdate(ids, patch);
+        return repoBulkUpdate(lockedIds, patch, false, client);
+      })
+    : await repoBulkUpdate(ids, patch);
   await writeAuditLog({
     userId: actor.id,
     action: 'lead.bulk_updated',

@@ -4,6 +4,7 @@ import { LeadStatus } from '../../shared/types';
 import { encodeCursor } from '../../shared/utils/pagination';
 import {
   LeadInput,
+  ImportCrossSourceMatch,
   LeadListFilters,
   LeadRow,
   LeadSortBy,
@@ -102,6 +103,33 @@ function buildLeadFilterClauses(
     );
     params.push(filters.pipeline_id);
   }
+  if (filters.stage_id) {
+    conditions.push(`pipeline_stage_id = $${i++}`);
+    params.push(filters.stage_id);
+  }
+  if (filters.outreach_state === 'replied') {
+    conditions.push(`EXISTS (SELECT 1 FROM outreach_logs AS outreach
+      WHERE outreach.lead_id = leads.id AND (outreach.replied_at IS NOT NULL OR outreach.status = 'replied'))`);
+  } else if (filters.outreach_state) {
+    const contacted = `(first_contacted_at IS NOT NULL OR EXISTS (SELECT 1 FROM outreach_logs AS outreach
+      WHERE outreach.lead_id = leads.id AND (outreach.sent_at IS NOT NULL OR outreach.replied_at IS NOT NULL
+        OR outreach.status IN ('sent', 'delivered', 'opened', 'replied'))))`;
+    conditions.push(filters.outreach_state === 'contacted' ? contacted : `NOT ${contacted}`);
+  }
+  if (filters.contact_availability) {
+    const hasEmail = `EXISTS (SELECT 1 FROM unnest(ARRAY[email] || additional_emails) AS contact(value)
+      WHERE trim(value) ~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+        AND trim(value) NOT ILIKE '%.local')`;
+    const hasPhone = `EXISTS (SELECT 1 FROM unnest(ARRAY[phone] || additional_phones) AS contact(value)
+      WHERE trim(value) ~ '^[+]?[0-9]{6,15}$' AND trim(value) !~ '^[+]0[0-9]{9,}$')`;
+    const channelConditions = {
+      email_only: `${hasEmail} AND NOT ${hasPhone}`,
+      phone_only: `NOT ${hasEmail} AND ${hasPhone}`,
+      both: `${hasEmail} AND ${hasPhone}`,
+      missing: `NOT ${hasEmail} AND NOT ${hasPhone}`,
+    };
+    conditions.push(`(${channelConditions[filters.contact_availability]})`);
+  }
   if (filters.search) {
     conditions.push(
       `(business_name ILIKE $${i} OR contact_name ILIKE $${i} OR email ILIKE $${i} OR phone ILIKE $${i})`,
@@ -114,7 +142,7 @@ function buildLeadFilterClauses(
     params.push([filters.exact_tag]);
   }
   if (filters.tags && filters.tags.length > 0) {
-    conditions.push(`tags && $${i++}`); // array overlap
+    conditions.push(filters.tags_match === 'all' ? `tags @> $${i++}` : `tags && $${i++}`);
     params.push(filters.tags);
   }
   if (filters.exclude_tags && filters.exclude_tags.length > 0) {
@@ -265,10 +293,57 @@ export async function findExistingForDedup(
      WHERE source_platform = $1
        AND deleted_at IS NULL
        AND google_place_id IS NULL
-       AND (lower(email) = lower($2) OR phone = $3)
+       AND ((length(trim($2)) > 0 AND lower(email) = lower($2))
+         OR (length(trim($3)) > 0 AND phone = $3))
      LIMIT 1`;
   const params = [sourcePlatform, email, phone];
   return executor ? queryOneOn<LeadRow>(executor, sql, params) : queryOne<LeadRow>(sql, params);
+}
+
+export interface ImportContactIdentity {
+  row: number;
+  source: string;
+  emails: string[];
+  phones: string[];
+}
+
+export async function findCrossSourceImportMatches(
+  identities: ImportContactIdentity[],
+): Promise<ImportCrossSourceMatch[]> {
+  if (!identities.length) return [];
+
+  return query<ImportCrossSourceMatch>(
+    `WITH incoming AS (
+       SELECT * FROM jsonb_to_recordset($1::jsonb)
+         AS contact(row integer, source text, emails text[], phones text[])
+     ), emails AS (
+       SELECT row, source, unnest(emails) AS value FROM incoming
+     ), phones AS (
+       SELECT row, source, unnest(phones) AS value FROM incoming
+     ), matches AS (
+       SELECT emails.row, leads.id, leads.business_name, leads.source_platform, 'email' AS channel
+       FROM leads
+       CROSS JOIN LATERAL unnest(ARRAY[leads.email] || leads.additional_emails) AS address(value)
+       JOIN emails ON emails.value = lower(trim(address.value)) AND emails.source <> leads.source_platform
+       WHERE leads.deleted_at IS NULL
+       UNION ALL
+       SELECT phones.row, leads.id, leads.business_name, leads.source_platform, 'phone' AS channel
+       FROM leads
+       CROSS JOIN LATERAL unnest(ARRAY[leads.phone] || leads.additional_phones) AS number(value)
+       JOIN phones ON phones.value = trim(number.value) AND phones.source <> leads.source_platform
+       WHERE leads.deleted_at IS NULL
+     ), candidates AS (
+       SELECT row, id, business_name, source_platform, array_agg(DISTINCT channel ORDER BY channel) AS channels
+       FROM matches GROUP BY row, id, business_name, source_platform
+     ), ranked AS (
+       SELECT *, count(*) OVER (PARTITION BY row)::integer AS candidate_count,
+         row_number() OVER (PARTITION BY row ORDER BY cardinality(channels) DESC, business_name, id) AS rank
+       FROM candidates
+     )
+     SELECT row, id AS lead_id, business_name, source_platform, channels, candidate_count
+     FROM ranked WHERE rank = 1 ORDER BY row`,
+    [JSON.stringify(identities)],
+  );
 }
 
 /** All non-deleted leads created by a given scraper run, newest first. */
@@ -497,9 +572,9 @@ export async function updateLeadOutcome(
   const row = await queryOneOn<LeadRow>(
     executor ?? pool,
     `UPDATE leads
-     SET status = $1,
-         won_at = CASE WHEN $1 = 'won' THEN NOW() ELSE NULL END,
-         lost_at = CASE WHEN $1 = 'lost' THEN NOW() ELSE NULL END
+     SET status = CASE WHEN status = 'opted_out' THEN status ELSE $1 END,
+         won_at = CASE WHEN status = 'opted_out' THEN won_at WHEN $1 = 'won' THEN NOW() ELSE NULL END,
+         lost_at = CASE WHEN status = 'opted_out' THEN lost_at WHEN $1 = 'lost' THEN NOW() ELSE NULL END
      WHERE id = $2 AND deleted_at IS NULL
      RETURNING ${COLS}`,
     [outcome, id],
@@ -553,6 +628,8 @@ export async function bulkUpdateLeads(
   ids: string[],
   input: Partial<LeadInput>,
   appendTags = false,
+  executor: Executor = pool,
+  removeTags = false,
 ): Promise<number> {
   if (ids.length === 0) return 0;
 
@@ -606,7 +683,10 @@ export async function bulkUpdateLeads(
     sets.push(
       appendTags
         ? `tags = ARRAY(SELECT DISTINCT tag FROM unnest(COALESCE(tags, '{}'::text[]) || $${i++}::text[]) AS tag)`
-        : `tags = $${i++}`,
+        : removeTags
+          ? `tags = ARRAY(SELECT tag FROM unnest(COALESCE(tags, '{}'::text[])) AS tag
+              WHERE NOT (tag = ANY($${i++}::text[])))`
+          : `tags = $${i++}`,
     );
     params.push(input.tags ?? []);
   }
@@ -625,7 +705,7 @@ export async function bulkUpdateLeads(
 
   params.push(ids);
   const sql = `UPDATE leads SET ${sets.join(', ')} WHERE id = ANY($${i}::uuid[]) AND deleted_at IS NULL`;
-  const res = await pool.query(sql, params);
+  const res = await executor.query(sql, params);
   return res.rowCount ?? 0;
 }
 

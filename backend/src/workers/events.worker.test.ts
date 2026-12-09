@@ -93,7 +93,10 @@ import {
   findActiveCampaignsBySourceOrTags,
   addLeadsToCampaign,
 } from '../modules/campaigns/campaigns.repository';
-import { findSequenceById, findNextBestActionByLeadId } from '../modules/outreach/outreach.repository';
+import {
+  findSequenceById,
+  findNextBestActionByLeadId,
+} from '../modules/outreach/outreach.repository';
 import { findLeadById } from '../modules/leads/leads.repository';
 import { findUserById } from '../modules/users/users.repository';
 import { proposeAgentAction } from '../modules/agent/agent.service';
@@ -178,7 +181,11 @@ beforeEach(() => {
     created_at: new Date('2026-06-25T00:00:00Z'),
   });
   mockProposeAgentAction.mockResolvedValue({
-    policy: { outcome: 'require_approval', reason: 'Action requires human approval', assignTo: 'rep1' },
+    policy: {
+      outcome: 'require_approval',
+      reason: 'Action requires human approval',
+      assignTo: 'rep1',
+    },
     action: { id: 'agent-action-1' },
   });
 });
@@ -190,6 +197,19 @@ describe('startEventsWorker', () => {
 });
 
 describe('handleStageMoved', () => {
+  beforeEach(() => {
+    mockFindLeadById.mockResolvedValue({ status: 'active', pipeline_stage_id: 's1' });
+  });
+
+  it.each([
+    { status: 'opted_out', pipeline_stage_id: 's1' },
+    { status: 'active', pipeline_stage_id: 'newer-stage' },
+  ])('skips enrollment for opt-outs and stale moves (%j)', async (lead) => {
+    mockFindLeadById.mockResolvedValue(lead);
+    await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
+    expect(mockFindActiveCampaignsByStage).not.toHaveBeenCalled();
+  });
+
   it('returns early when pipelineId is missing', async () => {
     mockFindActiveCampaignsByStage.mockResolvedValue([]);
     await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1' });
@@ -207,10 +227,11 @@ describe('handleStageMoved', () => {
     await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
     expect(mockFindNextBestActionByLeadId).not.toHaveBeenCalled();
     expect(mockEnqueueOutreachDispatch).not.toHaveBeenCalled();
-    expect(logger.info).toHaveBeenCalledWith(
-      'lead.stage_moved: no matching active campaigns',
-      { leadId: 'lead1', toStageId: 's1', pipelineId: 'pipe1' },
-    );
+    expect(logger.info).toHaveBeenCalledWith('lead.stage_moved: no matching active campaigns', {
+      leadId: 'lead1',
+      toStageId: 's1',
+      pipelineId: 'pipe1',
+    });
   });
 
   it('enqueues default outreach when no next_best_action exists', async () => {
@@ -230,7 +251,13 @@ describe('handleStageMoved', () => {
   });
 
   it('pushes notification when lead has assigned rep and default outreach is dispatched', async () => {
-    mockFindLeadById.mockResolvedValue({ id: 'lead1', assigned_to: 'rep1', business_name: 'Acme' });
+    mockFindLeadById.mockResolvedValue({
+      id: 'lead1',
+      assigned_to: 'rep1',
+      business_name: 'Acme',
+      status: 'active',
+      pipeline_stage_id: 's1',
+    });
     await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
     expect(mockCreateNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -242,7 +269,13 @@ describe('handleStageMoved', () => {
   });
 
   it('rethrows when createNotification fails so BullMQ retries the job', async () => {
-    mockFindLeadById.mockResolvedValue({ id: 'lead1', assigned_to: 'rep1', business_name: 'Acme' });
+    mockFindLeadById.mockResolvedValue({
+      id: 'lead1',
+      assigned_to: 'rep1',
+      business_name: 'Acme',
+      status: 'active',
+      pipeline_stage_id: 's1',
+    });
     mockCreateNotification.mockResolvedValueOnce({
       ok: false,
       error: new AppError('Notification DB down', 500),
@@ -259,7 +292,13 @@ describe('handleStageMoved', () => {
       ['send_sms', 'sms'],
       ['send_whatsapp', 'whatsapp'],
     ] as const)('routes %s through an agent action using %s', async (action, expectedChannel) => {
-      mockFindLeadById.mockResolvedValue({ id: 'lead1', assigned_to: 'rep1', business_name: 'Acme' });
+      mockFindLeadById.mockResolvedValue({
+        id: 'lead1',
+        assigned_to: 'rep1',
+        business_name: 'Acme',
+        status: 'active',
+        pipeline_stage_id: 's1',
+      });
       mockFindNextBestActionByLeadId.mockResolvedValue({
         action,
         reason: 'preferred channel',
@@ -291,12 +330,23 @@ describe('handleStageMoved', () => {
       );
       expect(logger.info).toHaveBeenCalledWith(
         'lead.stage_moved: outreach channel routed through agent action',
-        expect.objectContaining({ leadId: 'lead1', action, channel: expectedChannel, agentActionId: 'agent-action-1' }),
+        expect.objectContaining({
+          leadId: 'lead1',
+          action,
+          channel: expectedChannel,
+          agentActionId: 'agent-action-1',
+        }),
       );
     });
 
     it('routes to review when no assigned actor can be resolved for AI outreach', async () => {
-      mockFindLeadById.mockResolvedValue({ id: 'lead1', assigned_to: null, business_name: 'Acme' });
+      mockFindLeadById.mockResolvedValue({
+        id: 'lead1',
+        assigned_to: null,
+        business_name: 'Acme',
+        status: 'active',
+        pipeline_stage_id: 's1',
+      });
       mockFindNextBestActionByLeadId.mockResolvedValue({
         action: 'send_email',
         reason: 'preferred channel',
@@ -315,36 +365,53 @@ describe('handleStageMoved', () => {
   });
 
   describe('skip outreach actions', () => {
-    it.each(['disqualify', 'wait_and_followup', 'request_human_approval'])('skips outreach when action is %s', async (action) => {
-      mockFindNextBestActionByLeadId.mockResolvedValue({
-        action,
-        reason: 'not ready',
-        confidence: 80,
-      });
+    it.each(['disqualify', 'wait_and_followup', 'request_human_approval'])(
+      'skips outreach when action is %s',
+      async (action) => {
+        mockFindNextBestActionByLeadId.mockResolvedValue({
+          action,
+          reason: 'not ready',
+          confidence: 80,
+        });
 
-      await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
+        await handleStageMoved('lead1', {
+          fromStageId: 's0',
+          toStageId: 's1',
+          pipelineId: 'pipe1',
+        });
 
-      expect(mockEnqueueOutreachDispatch).not.toHaveBeenCalled();
-      expect(mockAddLeadsToCampaign).toHaveBeenCalledWith('camp1', ['lead1']);
-      expect(logger.info).toHaveBeenCalledWith(
-        'lead.stage_moved: skipping outreach per next_best_action',
-        expect.objectContaining({ leadId: 'lead1', action }),
-      );
-    });
+        expect(mockEnqueueOutreachDispatch).not.toHaveBeenCalled();
+        expect(mockAddLeadsToCampaign).toHaveBeenCalledWith('camp1', ['lead1']);
+        expect(logger.info).toHaveBeenCalledWith(
+          'lead.stage_moved: skipping outreach per next_best_action',
+          expect.objectContaining({ leadId: 'lead1', action }),
+        );
+      },
+    );
   });
 
   describe('other skip actions', () => {
     it.each(['call', 'escalate_to_rep', 'move_to_nurture', 'request_review'] as const)(
       'skips outreach and creates review item for action %s',
       async (action) => {
-        mockFindLeadById.mockResolvedValue({ id: 'lead1', assigned_to: 'rep1', business_name: 'Acme' });
+        mockFindLeadById.mockResolvedValue({
+          id: 'lead1',
+          assigned_to: 'rep1',
+          business_name: 'Acme',
+          status: 'active',
+          pipeline_stage_id: 's1',
+        });
         mockFindNextBestActionByLeadId.mockResolvedValue({
           action,
           reason: 'needs human touch',
           confidence: 85,
         });
 
-        await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
+        await handleStageMoved('lead1', {
+          fromStageId: 's0',
+          toStageId: 's1',
+          pipelineId: 'pipe1',
+        });
 
         expect(mockEnqueueOutreachDispatch).not.toHaveBeenCalled();
         expect(logger.info).toHaveBeenCalledWith(
@@ -467,10 +534,9 @@ describe('handleLeadEvent', () => {
     await handleLeadEvent({ event: 'lead.created', leadId: 'lead1', payload: {} });
     expect(mockScoringQueueAdd).toHaveBeenCalledWith('scoring:calculate-lead', { leadId: 'lead1' });
     expect(mockEnqueueAiResearch).toHaveBeenCalledWith({ leadId: 'lead1' });
-    expect(logger.info).toHaveBeenCalledWith(
-      'lead.created → scoring + ai research enqueued',
-      { leadId: 'lead1' },
-    );
+    expect(logger.info).toHaveBeenCalledWith('lead.created → scoring + ai research enqueued', {
+      leadId: 'lead1',
+    });
   });
 
   it('handles lead.status_changed by cancelling pending outreach for terminal statuses', async () => {
@@ -502,10 +568,10 @@ describe('handleLeadEvent', () => {
       leadId: 'lead1',
       payload: { assignedTo: 'rep1' },
     });
-    expect(logger.info).toHaveBeenCalledWith(
-      'lead.assigned',
-      { leadId: 'lead1', assignedTo: 'rep1' },
-    );
+    expect(logger.info).toHaveBeenCalledWith('lead.assigned', {
+      leadId: 'lead1',
+      assignedTo: 'rep1',
+    });
   });
 
   it('handles lead.scored by logging', async () => {
@@ -514,10 +580,11 @@ describe('handleLeadEvent', () => {
       leadId: 'lead1',
       payload: { score: 85, classification: 'hot' },
     });
-    expect(logger.info).toHaveBeenCalledWith(
-      'lead.scored',
-      { leadId: 'lead1', score: 85, classification: 'hot' },
-    );
+    expect(logger.info).toHaveBeenCalledWith('lead.scored', {
+      leadId: 'lead1',
+      score: 85,
+      classification: 'hot',
+    });
     expect(mockEnqueueAiDecision).toHaveBeenCalledWith({
       leadId: 'lead1',
       force: true,
@@ -531,9 +598,9 @@ describe('handleLeadEvent', () => {
       leadId: 'lead1',
       payload: {},
     });
-    expect(logger.warn).toHaveBeenCalledWith(
-      'unknown lead event',
-      { event: 'lead.unknown', leadId: 'lead1' },
-    );
+    expect(logger.warn).toHaveBeenCalledWith('unknown lead event', {
+      event: 'lead.unknown',
+      leadId: 'lead1',
+    });
   });
 });

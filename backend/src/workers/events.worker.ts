@@ -184,6 +184,16 @@ export async function handleStageMoved(
 ): Promise<void> {
   const { toStageId, pipelineId } = payload;
 
+  if (!toStageId) return;
+  const lead = await findLeadById(leadId);
+  if (!lead || lead.status !== 'active' || lead.pipeline_stage_id !== toStageId) {
+    logger.info('Skipped campaign enrollment for an inactive lead or stale stage move', {
+      leadId,
+      toStageId,
+    });
+    return;
+  }
+
   logger.info('lead.stage_moved', { leadId, toStageId, pipelineId });
 
   // ── Two-level campaign lookup ────────────────────────────────────────────

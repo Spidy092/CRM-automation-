@@ -28,7 +28,11 @@ interface LeadFilters {
   assigned_to?: string;
   pipeline_id?: string;
   exact_tag?: string;
+  stage_id?: string;
+  outreach_state?: string;
+  contact_availability?: string;
   tags?: string;
+  tags_match?: 'any' | 'all';
   exclude_tags?: string;
   search?: string;
   limit?: number;
@@ -59,7 +63,11 @@ function buildLeadParams(filters: LeadFilters, cursor?: string): URLSearchParams
   if (filters.assigned_to) params.append('assigned_to', filters.assigned_to);
   if (filters.pipeline_id) params.append('pipeline_id', filters.pipeline_id);
   if (filters.exact_tag) params.append('exact_tag', filters.exact_tag);
+  if (filters.stage_id) params.append('stage_id', filters.stage_id);
+  if (filters.outreach_state) params.append('outreach_state', filters.outreach_state);
+  if (filters.contact_availability) params.append('contact_availability', filters.contact_availability);
   if (filters.tags) params.append('tags', filters.tags);
+  if (filters.tags_match) params.append('tags_match', filters.tags_match);
   if (filters.exclude_tags) params.append('exclude_tags', filters.exclude_tags);
   if (filters.search) params.append('search', filters.search);
   if (filters.limit) params.append('limit', filters.limit.toString());
@@ -72,6 +80,31 @@ function buildLeadParams(filters: LeadFilters, cursor?: string): URLSearchParams
   const actualCursor = cursor || filters.cursor;
   if (actualCursor) params.append('cursor', actualCursor);
   return params;
+}
+
+export const MAX_BULK_LEADS = 500;
+
+export function useSelectMatchingLeads() {
+  return useMutation({
+    mutationFn: async (filters: LeadFilters): Promise<string[]> => {
+      const ids = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const params = buildLeadParams({ ...filters, limit: 100 }, cursor);
+        const response = await apiClient.get<ApiResponse<Lead[]>>('/leads', { params });
+        const meta = response.data.meta as LeadsPageResult['meta'] | undefined;
+        for (const lead of response.data.data) ids.add(lead.id);
+        if (ids.size > MAX_BULK_LEADS || (ids.size === MAX_BULK_LEADS && meta?.hasMore)) {
+          throw new Error('Narrow the filters to 500 leads or fewer before selecting all matches.');
+        }
+        if (meta?.hasMore && (!meta.nextCursor || meta.nextCursor === cursor)) {
+          throw new Error('Could not load all matching leads. Try again.');
+        }
+        cursor = meta?.hasMore ? meta.nextCursor : undefined;
+      } while (cursor);
+      return [...ids];
+    },
+  });
 }
 
 export interface LeadsTablePage {
@@ -197,10 +230,19 @@ export function useImportLeads() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ file, source }: { file: File; source: string }) => {
+    mutationFn: async ({ file, source, stageId, duplicateMode, preview }: {
+      file: File;
+      source: string;
+      stageId?: string;
+      duplicateMode?: 'update' | 'skip';
+      preview?: boolean;
+    }) => {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('source', source);
+      formData.append('source_platform', source);
+      if (stageId) formData.append('pipeline_stage_id', stageId);
+      if (duplicateMode) formData.append('duplicate_mode', duplicateMode);
+      if (preview) formData.append('preview', 'true');
 
       const response = await apiClient.post<ApiResponse<ImportSummary>>('/leads/import', formData, {
         headers: {
@@ -453,7 +495,7 @@ export function useBulkUpdateLeads() {
 
   return useMutation({
     mutationFn: async ({ ids, patch, tag_mode }: {
-      ids: string[]; patch: Partial<import('@/types').LeadInput>; tag_mode?: 'append';
+      ids: string[]; patch: Partial<import('@/types').LeadInput>; tag_mode?: 'append' | 'remove';
     }) => {
       const response = await apiClient.post<ApiResponse<{ updated: number }>>(
         '/leads/bulk-update',

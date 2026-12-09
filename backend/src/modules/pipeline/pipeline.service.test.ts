@@ -1,4 +1,12 @@
 jest.mock('../../workers/queue');
+jest.mock('../leads/leads.service', () => ({
+  runPostCommitEffects: async (effects: Array<() => Promise<void>>) => {
+    for (const effect of effects) await effect();
+  },
+}));
+jest.mock('../../shared/utils/db', () => ({
+  withTransaction: async (callback: (client: object) => Promise<unknown>) => callback({}),
+}));
 jest.mock('./pipeline.repository', () => ({
   findPipelines: jest.fn(),
   findPipelineById: jest.fn(),
@@ -18,7 +26,7 @@ jest.mock('./pipeline.repository', () => ({
 }));
 jest.mock('../../shared/utils/audit', () => ({ writeAuditLog: jest.fn() }));
 jest.mock('../leads/leads.repository', () => ({
-  findLeadById: jest.fn(),
+  findLeadByIdForUpdate: jest.fn(),
   updateLeadOutcome: jest.fn(),
 }));
 jest.mock('../activities/activities.repository', () => ({
@@ -26,7 +34,7 @@ jest.mock('../activities/activities.repository', () => ({
 }));
 
 import { AppError } from '../../shared/middleware/errorHandler';
-import { findLeadById, updateLeadOutcome } from '../leads/leads.repository';
+import { findLeadByIdForUpdate, updateLeadOutcome } from '../leads/leads.repository';
 import { insertActivity } from '../activities/activities.repository';
 import {
   findPipelines,
@@ -57,6 +65,7 @@ import {
   getPipelineById,
   getStages,
   moveLead,
+  bulkMoveLeads,
   updatePipelineById,
   updateStageById,
 } from './pipeline.service';
@@ -220,7 +229,7 @@ describe('moveLead', () => {
   const baseLead = { id: 'lead-1', assigned_to: null, status: 'active' };
 
   beforeEach(() => {
-    (findLeadById as jest.Mock).mockReset().mockResolvedValue(baseLead);
+    (findLeadByIdForUpdate as jest.Mock).mockReset().mockResolvedValue(baseLead);
     (updateLeadOutcome as jest.Mock).mockReset();
     (insertActivity as jest.Mock).mockReset();
   });
@@ -232,7 +241,7 @@ describe('moveLead', () => {
 
   it('throws 404 when lead missing', async () => {
     (findStageById as jest.Mock).mockResolvedValue(baseStage);
-    (findLeadById as jest.Mock).mockResolvedValue(null);
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue(null);
     await expect(moveLead('lead-x', 'stage-1', actor)).rejects.toMatchObject({ statusCode: 404 });
     expect(moveLeadToStage).not.toHaveBeenCalled();
   });
@@ -240,7 +249,7 @@ describe('moveLead', () => {
   it('moves and audits on success', async () => {
     (findStageById as jest.Mock).mockResolvedValue(baseStage);
     await moveLead('lead-1', 'stage-1', actor);
-    expect(moveLeadToStage).toHaveBeenCalledWith('lead-1', 'stage-1');
+    expect(moveLeadToStage).toHaveBeenCalledWith('lead-1', 'stage-1', expect.anything());
     expect(writeAuditLog).toHaveBeenCalled();
     expect(updateLeadOutcome).not.toHaveBeenCalled();
     expect(enqueueLeadEvent).toHaveBeenCalledWith({
@@ -251,7 +260,7 @@ describe('moveLead', () => {
   });
 
   it('preserves the previous stage in the stage-moved event', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({
       ...baseLead,
       pipeline_stage_id: 'stage-old',
     });
@@ -272,32 +281,57 @@ describe('moveLead', () => {
   it('marks the lead won when moved into a terminal-won stage', async () => {
     (findStageById as jest.Mock).mockResolvedValue({ ...baseStage, is_terminal_won: true });
     await moveLead('lead-1', 'stage-1', actor);
-    expect(updateLeadOutcome).toHaveBeenCalledWith('lead-1', 'won');
+    expect(updateLeadOutcome).toHaveBeenCalledWith('lead-1', 'won', expect.anything());
     expect(insertActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         lead_id: 'lead-1',
         type: 'status_change',
         metadata: expect.objectContaining({ field: 'status', to: 'won' }),
       }),
+      expect.anything(),
     );
   });
 
   it('marks the lead lost when moved into a terminal-lost stage', async () => {
     (findStageById as jest.Mock).mockResolvedValue({ ...baseStage, is_terminal_lost: true });
     await moveLead('lead-1', 'stage-1', actor);
-    expect(updateLeadOutcome).toHaveBeenCalledWith('lead-1', 'lost');
+    expect(updateLeadOutcome).toHaveBeenCalledWith('lead-1', 'lost', expect.anything());
   });
 
   it('rejects moving a won lead back into a non-terminal stage (H1)', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, status: 'won' });
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({ ...baseLead, status: 'won' });
     (findStageById as jest.Mock).mockResolvedValue(baseStage);
     await expect(moveLead('lead-1', 'stage-1', actor)).rejects.toThrow(
       'Cannot move a closed (won/lost/opted_out) lead to an active stage',
     );
   });
 
+  it('reports successes and failures separately and deduplicates lead IDs', async () => {
+    (findStageById as jest.Mock).mockResolvedValue(baseStage);
+    (findLeadByIdForUpdate as jest.Mock).mockImplementation(async (id: string) =>
+      id === 'lead-1' ? baseLead : null,
+    );
+
+    expect(await bulkMoveLeads(['lead-1', 'missing', 'lead-1'], 'stage-1', actor)).toEqual({
+      succeeded: ['lead-1'],
+      unchanged: [],
+      failed: [{ leadId: 'missing', error: 'Lead not found' }],
+    });
+    expect(moveLeadToStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires manager access for an explicit cross-pipeline transfer', async () => {
+    await expect(
+      moveLead('lead-1', 'stage-1', { id: 'rep', role: 'sales' }, true),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(moveLeadToStage).not.toHaveBeenCalled();
+  });
+
   it('rejects moving a lead to a stage in a different pipeline (H3)', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({ ...baseLead, pipeline_stage_id: 'stage-old' });
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({
+      ...baseLead,
+      pipeline_stage_id: 'stage-old',
+    });
     (findStageById as jest.Mock).mockImplementation(async (id: string) => {
       if (id === 'stage-old') return { ...baseStage, id: 'stage-old', pipeline_id: 'pipe-old' };
       if (id === 'stage-new') return { ...baseStage, id: 'stage-new', pipeline_id: 'pipe-new' };
@@ -353,12 +387,12 @@ describe('moveLead sales-role ownership check', () => {
 
   beforeEach(() => {
     (findStageById as jest.Mock).mockResolvedValue(baseStage);
-    (findLeadById as jest.Mock).mockReset();
+    (findLeadByIdForUpdate as jest.Mock).mockReset();
     (moveLeadToStage as jest.Mock).mockReset();
   });
 
   it('throws 403 when sales actor does not own the lead', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({
       id: 'lead-1',
       assigned_to: 'sales-2',
       status: 'active',
@@ -370,30 +404,30 @@ describe('moveLead sales-role ownership check', () => {
   });
 
   it('throws 404 when sales actor queries a missing lead', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue(null);
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue(null);
     await expect(moveLead('lead-x', 'stage-1', salesActor)).rejects.toMatchObject({
       statusCode: 404,
     });
   });
 
   it('allows sales actor to move their own lead', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({
       id: 'lead-1',
       assigned_to: 'sales-1',
       status: 'active',
     });
     await moveLead('lead-1', 'stage-1', salesActor);
-    expect(moveLeadToStage).toHaveBeenCalledWith('lead-1', 'stage-1');
+    expect(moveLeadToStage).toHaveBeenCalledWith('lead-1', 'stage-1', expect.anything());
     expect(writeAuditLog).toHaveBeenCalled();
   });
 
   it('admin can move any lead without an ownership check', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({
       id: 'lead-1',
       assigned_to: 'sales-2',
       status: 'active',
     });
     await moveLead('lead-1', 'stage-1', actor);
-    expect(moveLeadToStage).toHaveBeenCalledWith('lead-1', 'stage-1');
+    expect(moveLeadToStage).toHaveBeenCalledWith('lead-1', 'stage-1', expect.anything());
   });
 });

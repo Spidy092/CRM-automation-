@@ -142,9 +142,13 @@ export interface LeadListFilters {
   country?: string;
   assigned_to?: string;
   pipeline_id?: string;
+  stage_id?: string;
+  outreach_state?: 'contacted' | 'uncontacted' | 'replied';
+  contact_availability?: 'email_only' | 'phone_only' | 'both' | 'missing';
   search?: string;
   exact_tag?: string;
   tags?: string[];
+  tags_match?: 'any' | 'all';
   exclude_tags?: string[];
   /** ISO-8601 string — only return leads with created_at >= this value */
   created_after?: string;
@@ -165,8 +169,19 @@ export interface LeadListResult {
   };
 }
 
+export interface ImportCrossSourceMatch {
+  row: number;
+  lead_id: string;
+  business_name: string;
+  source_platform: string;
+  channels: Array<'email' | 'phone'>;
+  candidate_count: number;
+}
+
 export interface ImportSummary {
   total: number;
+  cross_source_matches?: ImportCrossSourceMatch[];
+  skipped?: number;
   created: number;
   updated: number;
   failed: number;

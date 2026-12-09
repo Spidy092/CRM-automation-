@@ -70,7 +70,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetLead.mockResolvedValue(lead());
   mockUpdateLead.mockResolvedValue(lead());
-  mockMoveLead.mockResolvedValue(undefined);
+  mockMoveLead.mockResolvedValue(true);
 });
 
 describe('executeWorkflowAction', () => {
