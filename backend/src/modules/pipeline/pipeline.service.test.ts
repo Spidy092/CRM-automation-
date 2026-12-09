@@ -1,4 +1,4 @@
-jest.mock('../../workers/queue');
+jest.mock('../../shared/events/leadStageEvent');
 jest.mock('../leads/leads.service', () => ({
   runPostCommitEffects: async (effects: Array<() => Promise<void>>) => {
     for (const effect of effects) await effect();
@@ -54,7 +54,7 @@ import {
   findDefaultPipeline,
 } from './pipeline.repository';
 import { writeAuditLog } from '../../shared/utils/audit';
-import { enqueueLeadEvent } from '../../workers/queue';
+import { persistLeadStageEvent } from '../../shared/events/leadStageEvent';
 import {
   createPipeline,
   createStage,
@@ -106,7 +106,10 @@ describe('getAllPipelines', () => {
 
 describe('getPipelineById', () => {
   it('returns pipeline with stages', async () => {
-    (findPipelineWithStages as jest.Mock).mockResolvedValue({ ...basePipeline, stages: [baseStage] });
+    (findPipelineWithStages as jest.Mock).mockResolvedValue({
+      ...basePipeline,
+      stages: [baseStage],
+    });
     const res = await getPipelineById('pipe-1');
     expect(res.stages).toHaveLength(1);
   });
@@ -119,7 +122,10 @@ describe('getPipelineById', () => {
 
 describe('createPipeline', () => {
   it('inserts pipeline + each stage transactionally and audits', async () => {
-    (insertPipelineWithStages as jest.Mock).mockResolvedValue({ ...basePipeline, stages: [baseStage] });
+    (insertPipelineWithStages as jest.Mock).mockResolvedValue({
+      ...basePipeline,
+      stages: [baseStage],
+    });
 
     const res = await createPipeline(
       {
@@ -152,7 +158,9 @@ describe('updatePipelineById', () => {
 
   it('throws 404 when not found', async () => {
     (findPipelineById as jest.Mock).mockResolvedValue(null);
-    await expect(updatePipelineById('x', { name: 'x' }, actor)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(updatePipelineById('x', { name: 'x' }, actor)).rejects.toMatchObject({
+      statusCode: 404,
+    });
   });
 });
 
@@ -196,7 +204,9 @@ describe('updateStageById', () => {
 
   it('throws 404 when stage missing', async () => {
     (findStageById as jest.Mock).mockResolvedValue(null);
-    await expect(updateStageById('x', { name: 'x' }, actor)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(updateStageById('x', { name: 'x' }, actor)).rejects.toMatchObject({
+      statusCode: 404,
+    });
   });
 });
 
@@ -252,11 +262,29 @@ describe('moveLead', () => {
     expect(moveLeadToStage).toHaveBeenCalledWith('lead-1', 'stage-1', expect.anything());
     expect(writeAuditLog).toHaveBeenCalled();
     expect(updateLeadOutcome).not.toHaveBeenCalled();
-    expect(enqueueLeadEvent).toHaveBeenCalledWith({
-      event: 'lead.stage_moved',
-      leadId: 'lead-1',
-      payload: { fromStageId: null, toStageId: 'stage-1', pipelineId: 'pipe-1' },
-    });
+    expect(persistLeadStageEvent).toHaveBeenCalledWith(
+      'lead-1',
+      { fromStageId: null, toStageId: 'stage-1', pipelineId: 'pipe-1' },
+      expect.anything(),
+    );
+    expect(jest.mocked(persistLeadStageEvent).mock.calls[0][2]).toBe(
+      (moveLeadToStage as jest.Mock).mock.calls[0][2],
+    );
+  });
+
+  it('fails the transaction before auditing when event persistence fails', async () => {
+    (findStageById as jest.Mock).mockResolvedValue(baseStage);
+    jest.mocked(persistLeadStageEvent).mockRejectedValueOnce(new Error('outbox unavailable'));
+    await expect(moveLead('lead-1', 'stage-1', actor)).rejects.toThrow('outbox unavailable');
+    expect(writeAuditLog).not.toHaveBeenCalled();
+  });
+
+  it('preserves opt-outs in terminal-stage activity history', async () => {
+    (findStageById as jest.Mock).mockResolvedValue({ ...baseStage, is_terminal_won: true });
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({ ...baseLead, status: 'opted_out' });
+    await moveLead('lead-1', 'stage-1', actor);
+    expect(updateLeadOutcome).not.toHaveBeenCalled();
+    expect(insertActivity).toHaveBeenCalledTimes(1);
   });
 
   it('preserves the previous stage in the stage-moved event', async () => {
@@ -271,11 +299,11 @@ describe('moveLead', () => {
 
     await moveLead('lead-1', 'stage-new', actor);
 
-    expect(enqueueLeadEvent).toHaveBeenCalledWith({
-      event: 'lead.stage_moved',
-      leadId: 'lead-1',
-      payload: { fromStageId: 'stage-old', toStageId: 'stage-new', pipelineId: 'pipe-1' },
-    });
+    expect(persistLeadStageEvent).toHaveBeenCalledWith(
+      'lead-1',
+      { fromStageId: 'stage-old', toStageId: 'stage-new', pipelineId: 'pipe-1' },
+      expect.anything(),
+    );
   });
 
   it('marks the lead won when moved into a terminal-won stage', async () => {
@@ -353,9 +381,9 @@ describe('getDefaultPipeline', () => {
 describe('createStage', () => {
   it('throws 404 when pipeline missing', async () => {
     (findPipelineById as jest.Mock).mockResolvedValue(null);
-    await expect(
-      createStage('pipe-x', { name: 'New', position: 1 }, actor),
-    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(createStage('pipe-x', { name: 'New', position: 1 }, actor)).rejects.toMatchObject({
+      statusCode: 404,
+    });
     expect(insertStage).not.toHaveBeenCalled();
   });
 

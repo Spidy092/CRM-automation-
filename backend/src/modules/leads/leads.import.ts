@@ -20,6 +20,8 @@ import {
 import { createLeadSchema, type importLeadOptionsSchema } from './leads.schema';
 import { findStageById } from '../pipeline/pipeline.repository';
 import { AppError } from '../../shared/middleware/errorHandler';
+import { withTransaction } from '../../shared/utils/db';
+import { persistLeadStageEvent } from '../../shared/events/leadStageEvent';
 import type { z } from 'zod';
 import { ImportSummary, LeadInput } from './leads.types';
 
@@ -197,15 +199,18 @@ export async function importLeads(
   options: z.infer<typeof importLeadOptionsSchema> = {},
 ): Promise<ImportSummary> {
   const stageId = options.pipeline_stage_id;
+  const stage = stageId ? await findStageById(stageId) : null;
   if (stageId) {
-    const stage = await findStageById(stageId);
     if (!stage) throw new AppError('Import destination stage was not found', 404);
     if (stage.is_terminal_won || stage.is_terminal_lost) {
       throw new AppError('Choose an in-progress stage for new leads', 422);
     }
   }
   const preview = options.preview === 'true';
-  const previewKeys = new Set<string>();
+  const previewOwners = new Map<string, string>();
+  const previewContacts = new Map<string, { email: string; phone: string }>();
+  const contactKey = (source: string, channel: string, value: string): string =>
+    JSON.stringify([source, channel, value]);
   const contactIdentities: ImportContactIdentity[] = [];
   const rows = parseFile(buffer, filename);
   const summary: ImportSummary = {
@@ -259,16 +264,38 @@ export async function importLeads(
         if (emails.length || phones.length) {
           contactIdentities.push({ row: rowNumber, source: input.source_platform, emails, phones });
         }
-        const identityKeys = [
-          ...(input.email ? [JSON.stringify([input.source_platform, 'email', input.email])] : []),
-          ...(input.phone ? [JSON.stringify([input.source_platform, 'phone', input.phone])] : []),
-        ];
-        const duplicate = existing || identityKeys.some((key) => previewKeys.has(key));
-        if (duplicate && options.duplicate_mode === 'skip') {
+        const keys = {
+          email: contactKey(input.source_platform, 'email', input.email),
+          phone: contactKey(input.source_platform, 'phone', input.phone),
+        };
+        const matchedDbContact = existing && previewContacts.get(existing.id);
+        const stillMatchesDb =
+          existing &&
+          (!matchedDbContact ||
+            (input.email && input.email === matchedDbContact.email) ||
+            (input.phone && input.phone === matchedDbContact.phone));
+        const owner =
+          (input.email && previewOwners.get(keys.email)) ||
+          (input.phone && previewOwners.get(keys.phone)) ||
+          (stillMatchesDb ? existing.id : undefined);
+        if (owner && options.duplicate_mode === 'skip') {
           summary.skipped = (summary.skipped ?? 0) + 1;
         } else {
-          for (const key of identityKeys) previewKeys.add(key);
-          if (duplicate) summary.updated++;
+          const id = owner || `import-row-${rowNumber}`;
+          const previous =
+            previewContacts.get(id) ?? (existing?.id === id ? existing : { email: '', phone: '' });
+          const current = {
+            email: input.email || previous.email,
+            phone: input.phone || previous.phone,
+          };
+          for (const channel of ['email', 'phone'] as const) {
+            const oldKey = contactKey(input.source_platform, channel, previous[channel]);
+            if (previewOwners.get(oldKey) === id) previewOwners.delete(oldKey);
+            if (current[channel])
+              previewOwners.set(contactKey(input.source_platform, channel, current[channel]), id);
+          }
+          previewContacts.set(id, current);
+          if (owner) summary.updated++;
           else summary.created++;
         }
         continue;
@@ -322,9 +349,23 @@ export async function importLeads(
         });
         void enqueueScoringCalculate(updated.id);
       } else {
-        const created = await insertLead(
-          stageId ? { ...input, pipeline_stage_id: stageId } : input,
-        );
+        const destination = stage ? { ...input, pipeline_stage_id: stage.id } : input;
+        const created =
+          stage && options.trigger_stage_automation === 'true'
+            ? await withTransaction(async (client) => {
+                const lead = await insertLead(destination, client);
+                await persistLeadStageEvent(
+                  lead.id,
+                  {
+                    fromStageId: null,
+                    toStageId: stage.id,
+                    pipelineId: stage.pipeline_id,
+                  },
+                  client,
+                );
+                return lead;
+              })
+            : await insertLead(destination);
         summary.created++;
         await writeAuditLog({
           userId: actor.id,

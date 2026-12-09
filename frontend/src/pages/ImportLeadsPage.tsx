@@ -20,7 +20,11 @@ export function ImportLeadsPage() {
   const [stageId, setStageId] = useState('');
   const [duplicateMode, setDuplicateMode] = useState<'update' | 'skip'>('skip');
   const [isPreview, setIsPreview] = useState(false);
-  const { data: pipelines } = usePipelines();
+  const [triggerStageAutomation, setTriggerStageAutomation] = useState(false);
+  const { data: pipelines, isLoading: pipelinesLoading, isError: pipelinesError, refetch: retryPipelines } = usePipelines();
+  const hasImportStages = pipelines?.some((pipeline) =>
+    pipeline.stages?.some((stage) => !stage.is_terminal_won && !stage.is_terminal_lost),
+  );
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [errorPage, setErrorPage] = useState(1);
@@ -79,7 +83,7 @@ export function ImportLeadsPage() {
 
     try {
       const preview = !isPreview;
-      const result = await importLeads.mutateAsync({ file, source, stageId, duplicateMode, preview });
+      const result = await importLeads.mutateAsync({ file, source, stageId, duplicateMode, preview, triggerStageAutomation: Boolean(stageId) && triggerStageAutomation });
       setIsPreview(preview);
       setSummary(result);
       setErrorPage(1);
@@ -136,8 +140,8 @@ export function ImportLeadsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="import-stage">Stage for new leads</Label>
-                <select id="import-stage" value={stageId} disabled={importLeads.isPending}
-                  onChange={(event) => { setStageId(event.target.value); setIsPreview(false); setSummary(null); }}
+                <select id="import-stage" value={stageId} disabled={importLeads.isPending || pipelinesLoading || pipelinesError}
+                  onChange={(event) => { setStageId(event.target.value); setTriggerStageAutomation(false); setIsPreview(false); setSummary(null); }}
                   className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
                   <option value="">Leave unassigned</option>
                   {pipelines?.map((pipeline) => (
@@ -147,6 +151,22 @@ export function ImportLeadsPage() {
                     </optgroup>
                   ))}
                 </select>
+                {pipelinesLoading && <p role="status" className="text-sm">Loading pipeline stages…</p>}
+                {pipelinesError && (
+                  <div role="alert" className="text-sm">
+                    Could not load pipeline stages. <Button type="button" size="sm" variant="outline" onClick={() => void retryPipelines()}>Retry</Button>
+                  </div>
+                )}
+                {!pipelinesLoading && !pipelinesError && !hasImportStages && (
+                  <p className="text-sm text-muted-foreground">No in-progress stages available.</p>
+                )}
+                {stageId && !pipelinesError && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" checked={triggerStageAutomation} disabled={importLeads.isPending}
+                      onChange={(event) => { setTriggerStageAutomation(event.target.checked); setIsPreview(false); setSummary(null); }} />
+                    Run stage automation for new leads. Linked campaigns may start outreach.
+                  </label>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="import-duplicates">Duplicates</Label>
@@ -214,7 +234,11 @@ export function ImportLeadsPage() {
         <Card>
           <CardHeader>
             <CardTitle>{isPreview ? 'Import preview' : 'Import summary'}</CardTitle>
-            {isPreview && <CardDescription>Preview counts are estimates. Matching leads are checked again when you confirm. New leads can trigger active campaigns based on source and tags.</CardDescription>}
+            {isPreview && <CardDescription>
+              Preview counts are estimates. Matching leads are checked again when you confirm.
+              New leads can trigger active campaigns based on source and tags.
+              {stageId && triggerStageAutomation && ' Stage automation will also run for new leads.'}
+            </CardDescription>}
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

@@ -281,6 +281,35 @@ describe('LeadFormPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Lead could not be updated');
     expect(screen.getByLabelText(/Contact Name/)).toHaveValue('Riley Updated');
   });
+  it('submits empty strings when an existing lead’s contact fields are cleared', async () => {
+    const lead = {
+      id: 'lead-1', business_name: 'Existing School', contact_name: 'Riley',
+      email: 'riley@example.com', phone: '+15550102030', industry: 'Education',
+      location: 'Bengaluru', source_platform: 'manual', tags: [], status: 'active',
+    };
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => ({
+      data: { success: true, data: url === '/leads/lead-1' ? lead : [] },
+    }) as never);
+    vi.mocked(apiClient.put).mockResolvedValueOnce({ data: { success: true, data: lead } });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/leads/:id/edit" element={<LeadFormPage />} />
+        <Route path="/leads" element={<div>Leads</div>} />
+      </Routes>,
+      { initialEntries: ['/leads/lead-1/edit'] },
+    );
+    await waitFor(() => expect(screen.getByLabelText(/Contact Name/)).toHaveValue('Riley'));
+    fireEvent.change(screen.getByLabelText(/Contact Name/), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(/^Phone/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update Lead' }));
+
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith('/leads/lead-1', expect.objectContaining({
+      contact_name: '', email: '', phone: '',
+    })));
+  });
+
   it.each([true, false])('applies WhatsApp consent only to its confirmed number (refresh changes phone: %s)', async (changesPhone) => {
     const originalPhone = '+15550102030';
     let refreshedPhone = originalPhone;

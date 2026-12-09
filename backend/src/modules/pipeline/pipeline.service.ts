@@ -1,7 +1,7 @@
 import { AppError } from '../../shared/middleware/errorHandler';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { resolveStageOutcome } from '../../shared/utils/leadOutcome';
-import { enqueueLeadEvent } from '../../workers/queue';
+import { persistLeadStageEvent } from '../../shared/events/leadStageEvent';
 import { findLeadByIdForUpdate, updateLeadOutcome } from '../leads/leads.repository';
 import { withTransaction } from '../../shared/utils/db';
 import { insertActivity } from '../activities/activities.repository';
@@ -277,7 +277,13 @@ export async function moveLead(
       );
     }
 
-    return { fromStageId: lead.pipeline_stage_id ?? null, pipelineId: stage.pipeline_id };
+    const payload = {
+      fromStageId: lead.pipeline_stage_id ?? null,
+      toStageId: stageId,
+      pipelineId: stage.pipeline_id,
+    };
+    await persistLeadStageEvent(leadId, payload, client);
+    return payload;
   });
   if (!moved) return false;
 
@@ -293,13 +299,6 @@ export async function moveLead(
           newValue: { pipeline_stage_id: stageId },
           ipAddress: actor.ipAddress ?? null,
         }),
-      async (): Promise<void> => {
-        await enqueueLeadEvent({
-          event: 'lead.stage_moved',
-          leadId,
-          payload: { ...moved, toStageId: stageId },
-        });
-      },
     ],
     { leadIds: [leadId] },
   );
