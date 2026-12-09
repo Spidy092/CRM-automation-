@@ -10,7 +10,7 @@ import {
   useCampaignLeads,
   useAddLeadsToCampaign,
 } from '@/api/campaigns';
-import { useLeads } from '@/api/leads';
+import { useLeadTags, useLeads, useSelectMatchingLeads } from '@/api/leads';
 import { usePipelines, usePipeline } from '@/api/pipelines';
 import { useSequences, useCreateSequence } from '@/api/outreach';
 import type { Sequence, SequenceStep } from '@/api/outreach';
@@ -195,10 +195,21 @@ function SequenceCard({
 function CampaignLeadPicker({
   campaignId,
   hasTrigger,
+  initialPipelineId,
+  active,
 }: {
   campaignId: string;
   hasTrigger: boolean;
+  initialPipelineId: string;
+  active: boolean;
 }) {
+  const [audiencePipeline, setAudiencePipeline] = useState(initialPipelineId);
+  const [audienceStage, setAudienceStage] = useState('');
+  const [audienceTag, setAudienceTag] = useState('');
+  const [audienceIds, setAudienceIds] = useState<string[] | null>(null);
+  const { data: pipelines, isLoading: loadingPipelines, isError: pipelineError, refetch: retryPipelines } = usePipelines();
+  const { data: tags, isLoading: loadingTags, isError: tagError, refetch: retryTags } = useLeadTags();
+  const previewAudience = useSelectMatchingLeads(Infinity);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { showToast } = useToast();
@@ -208,7 +219,7 @@ function CampaignLeadPicker({
     status: 'active',
     limit: 50,
   });
-  const { data: enrolled = [] } = useCampaignLeads(campaignId);
+  const { data: enrolled = [], isSuccess: enrollmentReady, isError: enrollmentError, refetch: retryEnrollment } = useCampaignLeads(campaignId);
   const addLeads = useAddLeadsToCampaign();
 
   const leads = leadPage?.items ?? [];
@@ -229,13 +240,30 @@ function CampaignLeadPicker({
     });
   };
 
-  const handleAdd = async () => {
-    const leadIds = Array.from(selected);
+  const pendingAudience = audienceIds?.filter((id) => !enrolledIds.has(id)) ?? [];
+  const handlePreview = async (): Promise<void> => {
+    setAudienceIds(null);
+    try {
+      setAudienceIds(await previewAudience.mutateAsync({
+        pipeline_id: audiencePipeline,
+        stage_id: audienceStage || undefined,
+        exact_tag: audienceTag || undefined,
+        status: 'active',
+      }));
+    } catch (error) {
+      showToast(getApiErrorMessage(error, 'Could not load the pipeline audience.'), 'error');
+    }
+  };
+
+  const handleAdd = async (leadIds: string[], fromPipeline = false): Promise<void> => {
     if (leadIds.length === 0) return;
     try {
-      await addLeads.mutateAsync({ campaignId, leadIds });
-      showToast(`${leadIds.length} lead${leadIds.length === 1 ? '' : 's'} added.`, 'success');
-      setSelected(new Set());
+      const result = await addLeads.mutateAsync({ campaignId, leadIds });
+      const remaining = result.remainingLeadIds ?? [];
+      if (fromPipeline) setAudienceIds(remaining.length ? remaining : null);
+      else setSelected(new Set(remaining));
+      const outcome = `${result.added} added${active ? `, ${result.enqueued} first messages queued` : ''}.`;
+      showToast(remaining.length ? `${outcome} ${remaining.length} still to confirm. Review or retry.` : outcome, remaining.length ? 'error' : 'success');
     } catch (error) {
       showToast(getApiErrorMessage(error, 'Failed to add leads to this campaign.'), 'error');
     }
@@ -258,6 +286,59 @@ function CampaignLeadPicker({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <section aria-label="Add from pipeline" className="space-y-4 rounded-lg border p-4">
+          <h3 className="font-semibold">Add from pipeline</h3>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="grid gap-1 text-sm">Pipeline
+              <select className="rounded-md border bg-background p-2" value={audiencePipeline}
+                disabled={loadingPipelines || previewAudience.isPending || addLeads.isPending}
+                onChange={(e) => { setAudiencePipeline(e.target.value); setAudienceStage(''); setAudienceIds(null); }}>
+                <option value="">Choose a pipeline</option>
+                {pipelines?.map((pipeline) => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm">Stage
+              <select className="rounded-md border bg-background p-2" value={audienceStage}
+                disabled={!audiencePipeline || previewAudience.isPending || addLeads.isPending}
+                onChange={(e) => { setAudienceStage(e.target.value); setAudienceIds(null); }}>
+                <option value="">All stages</option>
+                {pipelines?.find((pipeline) => pipeline.id === audiencePipeline)?.stages.map((stage) =>
+                  <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm">Tag
+              <select className="rounded-md border bg-background p-2" value={audienceTag}
+                disabled={loadingTags || tagError || previewAudience.isPending || addLeads.isPending}
+                onChange={(e) => { setAudienceTag(e.target.value); setAudienceIds(null); }}>
+                <option value="">All tags</option>
+                {tags?.filter((tag) => tag.length <= 100).map((tag) => <option key={tag}>{tag}</option>)}
+              </select>
+            </label>
+          </div>
+          {loadingPipelines && <p role="status">Loading pipelines…</p>}
+          {!loadingPipelines && !pipelineError && !pipelines?.length && <p>No pipelines available.</p>}
+          {pipelineError && <p role="alert">Could not load pipelines. <Button type="button" variant="link" onClick={() => void retryPipelines()}>Retry pipelines</Button></p>}
+          {tagError && <p role="alert">Could not load tags. <Button type="button" variant="link" onClick={() => void retryTags()}>Retry tags</Button></p>}
+          {enrollmentError && <p role="alert">Could not verify existing enrolments. <Button type="button" variant="link" onClick={() => void retryEnrollment()}>Retry enrolments</Button></p>}
+          <Button type="button" variant={audienceIds ? 'outline' : 'default'}
+            disabled={!pipelines?.some((pipeline) => pipeline.id === audiencePipeline) || !enrollmentReady || previewAudience.isPending || addLeads.isPending}
+            onClick={() => void handlePreview()}>
+            {previewAudience.isPending ? 'Finding matches…' : 'Preview matching leads'}
+          </Button>
+          {audienceIds && (
+            <div className="space-y-2 text-sm" role="region" aria-label="Pipeline audience preview">
+              <p>{audienceIds.length} active matches · {audienceIds.length - pendingAudience.length} already enrolled · {pendingAudience.length} to add</p>
+              <p className="text-muted-foreground">{active ? 'Eligible leads may start receiving messages immediately.' : 'Eligible leads can receive messages when the campaign launches.'}</p>
+              <Button type="button" disabled={!pendingAudience.length || !enrollmentReady || addLeads.isPending}
+                onClick={() => void handleAdd(pendingAudience, true)}>
+                {addLeads.isPending ? 'Adding…' : `Add all ${pendingAudience.length} matching leads`}
+              </Button>
+            </div>
+          )}
+        </section>
+        <details>
+          <summary className="cursor-pointer font-medium">Pick individual leads</summary>
+          <div className="mt-3 space-y-4">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -336,7 +417,7 @@ function CampaignLeadPicker({
 
         <Button
           type="button"
-          onClick={handleAdd}
+          onClick={() => void handleAdd(Array.from(selected))}
           disabled={selected.size === 0 || addLeads.isPending}
         >
           <Plus className="mr-1 h-3.5 w-3.5" />
@@ -344,6 +425,8 @@ function CampaignLeadPicker({
             ? 'Adding…'
             : `Add ${selected.size || ''} lead${selected.size === 1 ? '' : 's'}`.trim()}
         </Button>
+          </div>
+        </details>
       </CardContent>
     </Card>
   );
@@ -579,6 +662,83 @@ export function CampaignFormPage() {
   const inputClass =
     'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
+  const futureEnrollmentRules = (
+        <Card>
+          <CardContent className="space-y-5 pt-6">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="automatic_enrollment" className="text-base">Automatically add future leads</Label>
+                <p className="text-sm text-muted-foreground">
+                  {automaticEnrollmentEnabled
+                    ? 'While this campaign is active, matching leads join it and start its message sequence.'
+                    : 'Choose the leads yourself in the Leads step. No leads are added automatically.'}
+                </p>
+              </div>
+              <Switch id="automatic_enrollment" checked={automaticEnrollmentEnabled} onCheckedChange={setAutomaticEnrollmentEnabled} />
+            </div>
+            {automaticEnrollmentEnabled && (
+              <div className="space-y-6 border-t pt-5">
+                <p className="text-sm text-slate-600">Choose at least one rule. A lead only needs to match one source, tag, or pipeline rule.</p>
+                {isEnrollmentOptionsLoading && <p role="status" className="text-sm text-slate-600">Loading your lead sources and tags…</p>}
+                {enrollmentOptionsError && (
+                  <div role="alert" className="space-y-2 text-sm">
+                    <p>Could not load your custom sources and tags. Standard sources and saved selections are still available.</p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void reloadEnrollmentOptions()}>Retry</Button>
+                  </div>
+                )}
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-medium">Where new leads come from</legend>
+                  <p className="text-sm text-slate-600">Source means where a lead entered your CRM. Select the sources to enroll automatically.</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {sourceOptions.map((source) => (
+                      <label key={source} className="flex items-center gap-3 text-sm">
+                        <input type="checkbox" checked={triggerSource.includes(source)}
+                          onChange={(event) => setTriggerSource((selected) => event.target.checked ? [...selected, source] : selected.filter((value) => value !== source))}
+                          className="h-4 w-4 accent-indigo-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" />
+                        {sourceLabel(source)}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-medium">Tags on new leads (optional)</legend>
+                  <p className="text-sm text-slate-600">Enroll a new lead if it already has any selected tag when created. Adding a tag later does not trigger this campaign.</p>
+                  {tagOptions.length ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {tagOptions.map((tag) => (
+                        <label key={tag} className="flex items-center gap-3 text-sm">
+                          <input type="checkbox" checked={triggerTags.includes(tag)}
+                            onChange={(event) => setTriggerTags((selected) => event.target.checked ? [...selected, tag] : selected.filter((value) => value !== tag))}
+                            className="h-4 w-4 accent-indigo-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" />
+                          {tag}
+                        </label>
+                      ))}
+                    </div>
+                  ) : !isEnrollmentOptionsLoading && !enrollmentOptionsError && <p className="text-sm text-slate-600">No lead tags yet. Add tags to leads to make them available here.</p>}
+                </fieldset>
+                <div className="space-y-3">
+                  <Label htmlFor="pipeline">When a lead moves in a pipeline (optional)</Label>
+                  <select id="pipeline" value={pipelineId} onChange={(event) => handlePipelineChange(event.target.value)} className={inputClass}>
+                    <option value="">No pipeline rule</option>
+                    {pipelines?.map((pipeline) => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
+                  </select>
+                  {pipelineId && (
+                    <div className="space-y-2">
+                      <Label htmlFor="trigger_stage">Enroll when the lead reaches</Label>
+                      <select id="trigger_stage" value={triggerStageId} onChange={(event) => setTriggerStageId(event.target.value)} className={inputClass}>
+                        <option value="">Any stage in this pipeline</option>
+                        {stages.slice().sort((a, b) => a.position - b.position).map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+                      </select>
+                    </div>
+                  )}
+                </div>
+                <p className="text-sm text-slate-600">Source and tag rules apply to newly created leads. Select existing leads in the Leads step.</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -659,80 +819,7 @@ export function CampaignFormPage() {
             )}
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="space-y-5 pt-6">
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-1">
-                <Label htmlFor="automatic_enrollment" className="text-base">Automatically add future leads</Label>
-                <p className="text-sm text-muted-foreground">
-                  {automaticEnrollmentEnabled
-                    ? 'While this campaign is active, matching leads join it and start its message sequence.'
-                    : 'Choose the leads yourself in the Leads step. No leads are added automatically.'}
-                </p>
-              </div>
-              <Switch id="automatic_enrollment" checked={automaticEnrollmentEnabled} onCheckedChange={setAutomaticEnrollmentEnabled} />
-            </div>
-            {automaticEnrollmentEnabled && (
-              <div className="space-y-6 border-t pt-5">
-                <p className="text-sm text-slate-600">Choose at least one rule. A lead only needs to match one source, tag, or pipeline rule.</p>
-                {isEnrollmentOptionsLoading && <p role="status" className="text-sm text-slate-600">Loading your lead sources and tags…</p>}
-                {enrollmentOptionsError && (
-                  <div role="alert" className="space-y-2 text-sm">
-                    <p>Could not load your custom sources and tags. Standard sources and saved selections are still available.</p>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void reloadEnrollmentOptions()}>Retry</Button>
-                  </div>
-                )}
-                <fieldset className="space-y-3">
-                  <legend className="text-sm font-medium">Where new leads come from</legend>
-                  <p className="text-sm text-slate-600">Source means where a lead entered your CRM. Select the sources to enroll automatically.</p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {sourceOptions.map((source) => (
-                      <label key={source} className="flex items-center gap-3 text-sm">
-                        <input type="checkbox" checked={triggerSource.includes(source)}
-                          onChange={(event) => setTriggerSource((selected) => event.target.checked ? [...selected, source] : selected.filter((value) => value !== source))}
-                          className="h-4 w-4 accent-indigo-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" />
-                        {sourceLabel(source)}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <fieldset className="space-y-3">
-                  <legend className="text-sm font-medium">Tags on new leads (optional)</legend>
-                  <p className="text-sm text-slate-600">Enroll a new lead if it already has any selected tag when created. Adding a tag later does not trigger this campaign.</p>
-                  {tagOptions.length ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {tagOptions.map((tag) => (
-                        <label key={tag} className="flex items-center gap-3 text-sm">
-                          <input type="checkbox" checked={triggerTags.includes(tag)}
-                            onChange={(event) => setTriggerTags((selected) => event.target.checked ? [...selected, tag] : selected.filter((value) => value !== tag))}
-                            className="h-4 w-4 accent-indigo-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" />
-                          {tag}
-                        </label>
-                      ))}
-                    </div>
-                  ) : !isEnrollmentOptionsLoading && !enrollmentOptionsError && <p className="text-sm text-slate-600">No lead tags yet. Add tags to leads to make them available here.</p>}
-                </fieldset>
-                <div className="space-y-3">
-                  <Label htmlFor="pipeline">When a lead moves in a pipeline (optional)</Label>
-                  <select id="pipeline" value={pipelineId} onChange={(event) => handlePipelineChange(event.target.value)} className={inputClass}>
-                    <option value="">No pipeline rule</option>
-                    {pipelines?.map((pipeline) => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
-                  </select>
-                  {pipelineId && (
-                    <div className="space-y-2">
-                      <Label htmlFor="trigger_stage">Enroll when the lead reaches</Label>
-                      <select id="trigger_stage" value={triggerStageId} onChange={(event) => setTriggerStageId(event.target.value)} className={inputClass}>
-                        <option value="">Any stage in this pipeline</option>
-                        {stages.slice().sort((a, b) => a.position - b.position).map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
-                      </select>
-                    </div>
-                  )}
-                </div>
-                <p className="text-sm text-slate-600">Source and tag rules apply to newly created leads. Select existing leads in the Leads step.</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {futureEnrollmentRules}
         </div>
       )}
 
@@ -965,10 +1052,20 @@ export function CampaignFormPage() {
       {/* ── Step 4: Review & Launch ────────────────────────────────────────── */}
       {/* ── Step 4: Leads ───────────────────────────────────────────────────── */}
       {step === LEADS_STEP && savedCampaignId && (
+        <div className="space-y-4">
         <CampaignLeadPicker
           campaignId={savedCampaignId}
+          initialPipelineId={pipelineId}
+          active={existingCampaign?.status === 'active'}
           hasTrigger={automaticEnrollmentEnabled && (!!pipelineId || triggerSource.length > 0 || triggerTags.length > 0)}
         />
+          <details>
+            <summary className="cursor-pointer rounded-md border px-4 py-3 text-sm font-medium">
+              Future enrolment · {automaticEnrollmentEnabled ? 'On' : 'Off'}
+            </summary>
+            <div className="mt-2">{futureEnrollmentRules}</div>
+          </details>
+        </div>
       )}
 
       {step === REVIEW_STEP && (

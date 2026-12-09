@@ -84,7 +84,7 @@ function buildLeadParams(filters: LeadFilters, cursor?: string): URLSearchParams
 
 export const MAX_BULK_LEADS = 500;
 
-export function useSelectMatchingLeads() {
+export function useSelectMatchingLeads(maxLeads = MAX_BULK_LEADS) {
   return useMutation({
     mutationFn: async (filters: LeadFilters): Promise<string[]> => {
       const ids = new Set<string>();
@@ -94,7 +94,7 @@ export function useSelectMatchingLeads() {
         const response = await apiClient.get<ApiResponse<Lead[]>>('/leads', { params });
         const meta = response.data.meta as LeadsPageResult['meta'] | undefined;
         for (const lead of response.data.data) ids.add(lead.id);
-        if (ids.size > MAX_BULK_LEADS || (ids.size === MAX_BULK_LEADS && meta?.hasMore)) {
+        if (ids.size > maxLeads || (ids.size === maxLeads && meta?.hasMore)) {
           throw new Error('Narrow the filters to 500 leads or fewer before selecting all matches.');
         }
         if (meta?.hasMore && (!meta.nextCursor || meta.nextCursor === cursor)) {

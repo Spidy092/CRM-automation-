@@ -352,12 +352,26 @@ export function useAddLeadsToCampaign() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ campaignId, leadIds }: { campaignId: string; leadIds: string[] }) => {
-      const response = await apiClient.post<ApiResponse<{ added: number; enqueued: number }>>(
-        `/campaigns/${campaignId}/leads`,
-        { lead_ids: leadIds }
-      );
-      return response.data.data;
+    mutationFn: async ({ campaignId, leadIds }: {
+      campaignId: string;
+      leadIds: string[];
+    }): Promise<{ added: number; enqueued: number; remainingLeadIds?: string[]; batchError?: unknown }> => {
+      const totals = { added: 0, enqueued: 0 };
+      const batchSize = 100;
+      for (let offset = 0; offset < leadIds.length; offset += batchSize) {
+        try {
+          const response = await apiClient.post<ApiResponse<typeof totals>>(
+            `/campaigns/${campaignId}/leads`,
+            { lead_ids: leadIds.slice(offset, offset + batchSize) },
+          );
+          totals.added += response.data.data.added;
+          totals.enqueued += response.data.data.enqueued;
+        } catch (error) {
+          if (offset === 0) throw error;
+          return { ...totals, remainingLeadIds: leadIds.slice(offset), batchError: error };
+        }
+      }
+      return totals;
     },
     onSuccess: (_, { campaignId }) => {
       queryClient.invalidateQueries({ queryKey: ['campaigns'] });

@@ -234,14 +234,14 @@ describe('campaigns API hooks', () => {
   });
 
   it('useAddLeadsToCampaign POSTs lead_ids to /campaigns/:id/leads', async () => {
-    vi.mocked(apiClient.post).mockResolvedValue({ data: { success: true, data: { added: 3 } } });
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { success: true, data: { added: 3, enqueued: 0 } } });
 
     const { result } = renderHook(() => useAddLeadsToCampaign(), { wrapper });
 
     const res = await result.current.mutateAsync({ campaignId: 'c1', leadIds: ['l1', 'l2', 'l3'] });
 
     expect(apiClient.post).toHaveBeenCalledWith('/campaigns/c1/leads', { lead_ids: ['l1', 'l2', 'l3'] });
-    expect(res).toEqual({ added: 3 });
+    expect(res).toEqual({ added: 3, enqueued: 0 });
   });
 
   it('useRetryLeadOutreachStep POSTs to /campaigns/:id/leads/:leadId/retry', async () => {
