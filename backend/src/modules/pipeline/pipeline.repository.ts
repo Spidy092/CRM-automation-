@@ -1,4 +1,5 @@
 import { pool } from '../../shared/utils/db';
+import type { PoolClient } from 'pg';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { Pipeline, PipelineStage, PipelineWithStages } from './pipeline.types';
 
@@ -221,10 +222,14 @@ export async function findStagesByPipeline(pipelineId: string): Promise<Pipeline
   return result.rows;
 }
 
-export async function findStageById(id: string): Promise<PipelineStage | null> {
-  const result = await pool.query<PipelineStage>('SELECT * FROM pipeline_stages WHERE id = $1', [
-    id,
-  ]);
+export async function findStageById(
+  id: string,
+  executor: Pick<PoolClient, 'query'> = pool,
+): Promise<PipelineStage | null> {
+  const result = await executor.query<PipelineStage>(
+    'SELECT * FROM pipeline_stages WHERE id = $1',
+    [id],
+  );
   return result.rows[0] || null;
 }
 
@@ -236,8 +241,12 @@ export async function findStageByName(name: string): Promise<PipelineStage | nul
   return result.rows[0] || null;
 }
 
-export async function moveLeadToStage(leadId: string, stageId: string): Promise<void> {
-  await pool.query('UPDATE leads SET pipeline_stage_id = $1 WHERE id = $2', [stageId, leadId]);
+export async function moveLeadToStage(
+  leadId: string,
+  stageId: string,
+  executor: Pick<PoolClient, 'query'> = pool,
+): Promise<void> {
+  await executor.query('UPDATE leads SET pipeline_stage_id = $1 WHERE id = $2', [stageId, leadId]);
 }
 
 export async function findDefaultPipeline(): Promise<Pipeline | null> {

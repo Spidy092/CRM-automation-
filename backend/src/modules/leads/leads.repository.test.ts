@@ -546,10 +546,12 @@ describe('updateLeadOutcome', () => {
     });
     const result = await updateLeadOutcome('lead-1', 'won');
     expect(result.status).toBe('won');
-    expect(mockPoolQuery).toHaveBeenCalledWith(expect.stringContaining('SET status = $1'), [
-      'won',
-      'lead-1',
-    ]);
+    expect(mockPoolQuery).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "SET status = CASE WHEN status = 'opted_out' THEN status ELSE $1 END",
+      ),
+      ['won', 'lead-1'],
+    );
   });
 
   it('reopens the deal (clears both timestamps) when outcome is active', async () => {

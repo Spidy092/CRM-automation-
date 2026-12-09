@@ -433,25 +433,23 @@ export function LeadFormPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="contact_name">Contact Name *</Label>
+                <Label htmlFor="contact_name">Contact Name</Label>
                 <Input
                   id="contact_name"
                   name="contact_name"
                   value={formData.contact_name}
                   onChange={handleChange}
-                  required
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="lf-email">Email *</Label>
+                <Label htmlFor="lf-email">Email</Label>
                 <Input
                   id="lf-email"
                   name="email"
                   type="email"
                   value={formData.email}
                   onChange={handleChange}
-                  required
                 />
               </div>
 
@@ -473,13 +471,12 @@ export function LeadFormPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="phone">Phone *</Label>
+                <Label htmlFor="phone">Phone</Label>
                 <Input
                   id="phone"
                   name="phone"
                   value={formData.phone}
                   onChange={handleChange}
-                  required
                 />
               </div>
 

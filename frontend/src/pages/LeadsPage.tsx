@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useLeadTags, useLeadsTable, useDeleteLead, usePauseLead, useBulkPauseLeads, useBulkClassifyLeads, useBulkUpdateLeads } from '@/api/leads';
+import { MAX_BULK_LEADS, useSelectMatchingLeads, useLeadTags, useLeadsTable, useDeleteLead, usePauseLead, useBulkPauseLeads, useBulkClassifyLeads, useBulkUpdateLeads } from '@/api/leads';
 import { useCampaigns, useAddLeadsToCampaign } from '@/api/campaigns';
-import { usePipelines, useBulkMoveLead } from '@/api/pipelines';
+import { usePipelines, useBulkMoveLead, type BulkMoveResult } from '@/api/pipelines';
 import { useCustomFields } from '@/api/customFields';
 import { useUsers } from '@/api/users';
+import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -21,6 +22,7 @@ import { useToast } from '@/components/ui/Toast';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { statusTones } from '@/lib/constants';
 import { formatCurrency } from '@/lib/utils';
+import { getLeadContactChannels } from '@/lib/leadContacts';
 import type { Lead, LeadStatus } from '@/types';
 import {
   Plus,
@@ -99,6 +101,8 @@ type TabType = (typeof VALID_TABS)[number];
 
 export function LeadsPage() {
   const navigate = useNavigate();
+  const role = useAuthStore((state) => state.user?.role);
+  const canTransfer = role === 'admin' || role === 'manager';
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawTab = searchParams.get('tab');
@@ -109,8 +113,13 @@ export function LeadsPage() {
   const classificationFilter = searchParams.get('classification') || '';
   const dateRange = (searchParams.get('dateRange') as '' | 'today' | '7d' | '30d') || '';
   const pipelineFilter = searchParams.get('pipeline') || '';
+  const stageFilter = pipelineFilter ? searchParams.get('stage') || '' : '';
+  const contactAvailability = searchParams.get('contacts') || '';
   const search = searchParams.get('q') || '';
   const tagFilter = searchParams.get('tag') || '';
+  const multipleTags = searchParams.get('tags') || '';
+  const activeTags = multipleTags ? multipleTags.split(',').filter(Boolean) : (tagFilter ? [tagFilter] : []);
+  const tagMatch = searchParams.get('tagMatch') === 'all' ? 'all' : 'any';
   const { data: leadTags, isLoading: tagsLoading, error: tagsError, refetch: refetchTags } = useLeadTags();
 
   const [debouncedSearch, setDebouncedSearch] = useState(search);
@@ -129,11 +138,30 @@ export function LeadsPage() {
     }, { replace: true });
   };
 
+  const setTagFilters = (tags: string[]): void => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('tag');
+      next.delete('tags');
+      if (tags.length === 1) next.set('tag', tags[0]);
+      if (tags.length > 1) next.set('tags', tags.join(','));
+      return next;
+    }, { replace: true });
+  };
+
   const setSearch = (val: string) => updateParam('q', val);
   const setStatusFilter = (val: string) => updateParam('status', val);
   const setClassificationFilter = (val: string) => updateParam('classification', val);
   const setDateRange = (val: '' | 'today' | '7d' | '30d') => updateParam('dateRange', val);
-  const setPipelineFilter = (val: string) => updateParam('pipeline', val);
+  const setPipelineFilter = (value: string): void => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set('pipeline', value);
+      else next.delete('pipeline');
+      next.delete('stage');
+      return next;
+    }, { replace: true });
+  };
   const setActiveTab = (val: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -161,17 +189,17 @@ export function LeadsPage() {
       search: debouncedSearch || undefined,
       status: statusFilter || undefined,
       classification: (activeTab === 'hot' ? 'hot' : classificationFilter) || undefined,
-      tags:
-        activeTab === 'contacted'
-          ? 'contacted'
-          : activeTab === 'replied'
-          ? 'replied'
-          : undefined,
-      exact_tag: tagFilter || undefined,
-      exclude_tags: activeTab === 'uncontacted' ? 'contacted' : undefined,
+      tags: multipleTags || undefined,
+      exact_tag: multipleTags ? undefined : tagFilter || undefined,
+      tags_match: multipleTags && tagMatch === 'all' ? ('all' as const) : undefined,
+      outreach_state: activeTab === 'contacted' || activeTab === 'uncontacted' || activeTab === 'replied'
+        ? activeTab
+        : undefined,
       created_after: createdAfter,
       unclassified: activeTab === 'new' ? true : undefined,
       pipeline_id: pipelineFilter || undefined,
+      stage_id: stageFilter || undefined,
+      contact_availability: contactAvailability || undefined,
     }),
     [
       debouncedSearch,
@@ -180,7 +208,11 @@ export function LeadsPage() {
       classificationFilter,
       createdAfter,
       pipelineFilter,
+      stageFilter,
+      contactAvailability,
       tagFilter,
+      multipleTags,
+      tagMatch,
     ],
   );
 
@@ -228,7 +260,7 @@ export function LeadsPage() {
         key: 'contact_name',
         label: 'Contact',
         sortKey: 'contact_name',
-        render: (lead) => <span className="text-slate-700 dark:text-slate-300">{lead.contact_name}</span>,
+        render: (lead) => <span className="text-slate-700 dark:text-slate-300">{lead.contact_name || '—'}</span>,
       },
       {
         key: 'pipeline',
@@ -252,12 +284,12 @@ export function LeadsPage() {
         key: 'email',
         label: 'Email',
         sortKey: 'email',
-        render: (lead) => <span className="text-slate-700 dark:text-slate-300">{lead.email}</span>,
+        render: (lead) => <span className="text-slate-700 dark:text-slate-300">{getLeadContactChannels(lead).email ?? '—'}</span>,
       },
       {
         key: 'phone',
         label: 'Phone',
-        render: (lead) => <span className="text-slate-700 dark:text-slate-300">{lead.phone}</span>,
+        render: (lead) => <span className="text-slate-700 dark:text-slate-300">{getLeadContactChannels(lead).phone ?? '—'}</span>,
       },
       {
         key: 'status',
@@ -441,6 +473,8 @@ export function LeadsPage() {
 
   const [page, setPage] = useState(0);
   const filterSignature = JSON.stringify(apiFilters);
+  const selectionContext = useRef('');
+  selectionContext.current = JSON.stringify([filterSignature, page, prefs.pageSize, prefs.sortBy, prefs.sortDir]);
 
   // Any change to the result set or its ordering invalidates the current page number.
   useEffect(() => {
@@ -466,16 +500,37 @@ export function LeadsPage() {
   const bulkClassify = useBulkClassifyLeads();
   const bulkUpdate = useBulkUpdateLeads();
   const [bulkTag, setBulkTag] = useState('');
-  const { data: campaigns } = useCampaigns();
+  const { data: campaigns, isLoading: campaignsLoading, isError: campaignsError } = useCampaigns();
   const addLeadsToCampaign = useAddLeadsToCampaign();
   const [selectedCampaign, setSelectedCampaign] = useState('');
   const bulkMoveLead = useBulkMoveLead();
+  const selectMatchingLeads = useSelectMatchingLeads();
+  const [transfer, setTransfer] = useState(false);
+  const [movePreview, setMovePreview] = useState(false);
+  const [moveFailures, setMoveFailures] = useState<BulkMoveResult['failed']>([]);
+  useEffect(() => { setMovePreview(false); }, [filterSignature, page]);
   const [selectedPipelineStage, setSelectedPipelineStage] = useState('');
   const { showToast } = useToast();
 
   const leads = data?.items ?? [];
   const totalServerLeads = data?.meta?.total ?? leads.length;
   const allSelected = leads.length > 0 && leads.every((l) => selected.has(l.id));
+  const destination = pipelines?.find((pipeline) => pipeline.stages?.some((stage) => stage.id === selectedPipelineStage));
+  const destinationStage = destination?.stages?.find((stage) => stage.id === selectedPipelineStage);
+  const destinationCampaigns = campaigns?.filter((campaign) =>
+    campaign.status === 'active' && campaign.sequence_id && campaign.pipeline_id === destination?.id &&
+    (campaign.trigger_stage_id === selectedPipelineStage || campaign.trigger_stage_id === null),
+  );
+
+  const handleSelectMatching = async (): Promise<void> => {
+    const context = selectionContext.current;
+    try {
+      const ids = await selectMatchingLeads.mutateAsync(apiFilters);
+      if (context === selectionContext.current) setSelected(new Set(ids));
+    } catch (error) {
+      showToast(getApiErrorMessage(error, 'Could not select all matching leads.'), 'error');
+    }
+  };
 
   /** Selection is page-scoped: toggling only adds or clears the rows on screen. */
   function toggleAll() {
@@ -535,16 +590,20 @@ export function LeadsPage() {
     }
   };
 
-  const handleAddTag = async (): Promise<void> => {
+  const handleTagAction = async (mode: 'append' | 'remove'): Promise<void> => {
     const trimmedTag = bulkTag.trim();
     const tag = leadTags?.find((existing) => existing.toLowerCase() === trimmedTag.toLowerCase()) ?? trimmedTag;
     if (!tag || tag.includes(',') || bulkUpdate.isPending) return;
     try {
-      const result = await bulkUpdate.mutateAsync({ ids: Array.from(selected), patch: { tags: [tag] }, tag_mode: 'append' });
-      showToast(`Tag "${tag}" added to ${result.updated} leads. Existing tags kept.`, 'success');
+      const result = await bulkUpdate.mutateAsync({ ids: Array.from(selected), patch: { tags: [tag] }, tag_mode: mode });
+      showToast(
+        mode === 'append' ? `Tag "${tag}" added to ${result.updated} leads. Existing tags kept.`
+          : `Removed "${tag}" from the selected leads.`,
+        'success',
+      );
       setBulkTag('');
     } catch (error) {
-      showToast(getApiErrorMessage(error, 'Could not add the tag. Try again.'), 'error');
+      showToast(getApiErrorMessage(error, 'Could not update the tag. Try again.'), 'error');
     }
   };
 
@@ -574,26 +633,25 @@ export function LeadsPage() {
   const handleMoveToPipeline = async () => {
     if (!selectedPipelineStage) return;
     const ids = Array.from(selected);
-    const selectedLeads = leads.filter((l) => selected.has(l.id));
-
-    const targetPipelineId = pipelines?.find((p) => p.stages?.some((s) => s.id === selectedPipelineStage))?.id;
-    if (targetPipelineId) {
-      const hasConflictingPipeline = selectedLeads.some((l) => {
-        if (!l.pipeline_stage_id) return false;
-        const currentPipelineId = pipelines?.find((p) => p.stages?.some((s) => s.id === l.pipeline_stage_id))?.id;
-        return currentPipelineId && currentPipelineId !== targetPipelineId;
-      });
-      if (hasConflictingPipeline) {
-        showToast('Selected leads contain leads from a different pipeline. Please select leads from the same pipeline or unassigned leads.', 'error');
-        return;
-      }
-    }
+    const context = selectionContext.current;
 
     try {
-      await bulkMoveLead.mutateAsync({ stageId: selectedPipelineStage, leadIds: ids });
-      showToast(`${ids.length} leads moved to pipeline stage.`, 'success');
-      setSelected(new Set());
-      setSelectedPipelineStage('');
+      const result = await bulkMoveLead.mutateAsync({ stageId: selectedPipelineStage, leadIds: ids, transfer: canTransfer && transfer });
+      if (context === selectionContext.current) {
+        setMovePreview(false);
+        setSelected(new Set(result.failed.map(({ leadId }) => leadId)));
+      }
+      setMoveFailures(result.failed);
+      const unchanged = result.unchanged.length ? `, ${result.unchanged.length} already in that stage` : '';
+      if (result.failed.length > 0) {
+        showToast(
+          `${result.succeeded.length} moved${unchanged}, ${result.failed.length} failed. ${result.failed[0].error}`,
+          'error',
+        );
+      } else {
+        if (context === selectionContext.current) setSelectedPipelineStage('');
+        showToast(`${result.succeeded.length} moved${unchanged}.`, 'success');
+      }
     } catch (error) {
       showToast(getApiErrorMessage(error, 'Failed to move leads to pipeline.'), 'error');
     }
@@ -722,23 +780,63 @@ export function LeadsPage() {
                 </option>
               ))}
             </select>
+            {pipelineFilter && (
+              <select
+                aria-label="Filter by stage"
+                value={stageFilter}
+                onChange={(event) => updateParam('stage', event.target.value)}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">All stages</option>
+                {pipelines?.find((pipeline) => pipeline.id === pipelineFilter)?.stages?.map((stage) => (
+                  <option key={stage.id} value={stage.id}>{stage.name}</option>
+                ))}
+              </select>
+            )}
+            <select
+              aria-label="Filter by contact availability"
+              value={contactAvailability}
+              onChange={(event) => updateParam('contacts', event.target.value)}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Any contact availability</option>
+              <option value="email_only">Email only</option>
+              <option value="phone_only">Phone only</option>
+              <option value="both">Email and phone</option>
+              <option value="missing">Missing contact details</option>
+            </select>
             <select
               aria-label="Filter by tag"
-              value={tagFilter}
-              onChange={(e) => setSearchParams((prev) => {
-                const next = new URLSearchParams(prev);
-                if (e.target.value) next.set('tag', e.target.value);
-                else next.delete('tag');
-                return next;
-              }, { replace: true })}
+              value=""
+              onChange={(event) => {
+                if (!event.target.value) return;
+                const picked = event.target.value;
+                const nextTags = picked.includes(',') || activeTags.some((tag) => tag.includes(','))
+                  ? [picked]
+                  : [...new Set([...activeTags, picked])];
+                if (nextTags.join(',').length <= 255) setTagFilters(nextTags);
+              }}
               disabled={tagsLoading}
               className="h-10 max-w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
             >
-              <option value="">{tagsLoading ? 'Loading tags…' : 'All tags'}</option>
-              {[...new Set([...(leadTags ?? []), ...(tagFilter ? [tagFilter] : [])])].map((tag) => (
+              <option value="">{tagsLoading ? 'Loading tags…' : activeTags.length ? 'Add tag filter' : 'All tags'}</option>
+              {(leadTags ?? []).filter((tag) => !activeTags.includes(tag)).map((tag) => (
                 <option key={tag} value={tag}>{tag}</option>
               ))}
             </select>
+            {activeTags.map((tag) => (
+              <Button key={tag} variant="outline" size="sm" aria-label={`Remove tag filter ${tag}`}
+                onClick={() => setTagFilters(activeTags.filter((value) => value !== tag))}>
+                {tag} <X className="size-3" />
+              </Button>
+            ))}
+            {activeTags.length > 1 && (
+              <select aria-label="Tag matching" value={tagMatch} onChange={(event) => updateParam('tagMatch', event.target.value)}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm">
+                <option value="any">Match any tag</option>
+                <option value="all">Match all tags</option>
+              </select>
+            )}
             {tagsError && <Button variant="ghost" size="sm" onClick={() => void refetchTags()}>Retry loading tags</Button>}
             {!tagsLoading && !tagsError && leadTags?.length === 0 && <span className="text-xs text-muted-foreground">Add a tag to a lead to filter by it.</span>}
             {/* Date-range quick filter */}
@@ -770,6 +868,14 @@ export function LeadsPage() {
           {selected.size > 0 && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 px-4 py-2 mt-3">
               <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{selected.size} selected</span>
+              {allSelected && selected.size < totalServerLeads && totalServerLeads <= MAX_BULK_LEADS && (
+                <Button variant="outline" size="sm" disabled={selectMatchingLeads.isPending || isFetching} onClick={() => void handleSelectMatching()}>
+                  Select all {totalServerLeads} matching leads
+                </Button>
+              )}
+              {allSelected && totalServerLeads > MAX_BULK_LEADS && (
+                <span className="text-xs">Narrow the filters to {MAX_BULK_LEADS} matches to select every result.</span>
+              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor="bulk-tag" className="text-xs font-medium">Tag name</label>
@@ -780,8 +886,13 @@ export function LeadsPage() {
                   {(leadTags ?? []).map((tag) => <option key={tag} value={tag} />)}
                 </datalist>
                 <Button type="button" size="sm" disabled={!bulkTag.trim() || bulkTag.includes(',') || bulkUpdate.isPending}
-                  onClick={handleAddTag}>
+                  onClick={() => void handleTagAction('append')}>
                   {bulkUpdate.isPending ? 'Adding tag…' : 'Add tag'}
+                </Button>
+                <Button type="button" variant="outline" size="sm"
+                  disabled={!bulkTag.trim() || bulkTag.includes(',') || bulkUpdate.isPending}
+                  onClick={() => void handleTagAction('remove')}>
+                  Remove tag
                 </Button>
                 {bulkTag.includes(',') && <span role="alert" className="text-xs text-red-600">Enter one tag at a time.</span>}
               </div>
@@ -834,7 +945,7 @@ export function LeadsPage() {
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
-                <Button variant="default" size="sm" className="h-8" disabled={!selectedCampaign || addLeadsToCampaign.isPending} onClick={handleAddToCampaign}>
+                <Button variant="default" size="sm" className="h-8" disabled={!selectedCampaign || selected.size > 100 || addLeadsToCampaign.isPending} onClick={handleAddToCampaign}>
                   {addLeadsToCampaign.isPending && <RefreshCw className="mr-1.5 h-3 w-3 animate-spin" />}
                   Add
                 </Button>
@@ -845,7 +956,7 @@ export function LeadsPage() {
                 <select
                   className="h-8 rounded-md border border-input bg-background px-3 py-1 text-xs max-w-xs truncate"
                   value={selectedPipelineStage}
-                  onChange={(e) => setSelectedPipelineStage(e.target.value)}
+                  onChange={(e) => { setSelectedPipelineStage(e.target.value); setMovePreview(false); }}
                 >
                   <option value="">Select pipeline stage...</option>
                   {pipelines?.map((p) => (
@@ -856,11 +967,29 @@ export function LeadsPage() {
                     </optgroup>
                   ))}
                 </select>
-                <Button variant="default" size="sm" className="h-8" disabled={!selectedPipelineStage || bulkMoveLead.isPending} onClick={handleMoveToPipeline}>
+                <Button variant="default" size="sm" className="h-8" disabled={!selectedPipelineStage || bulkMoveLead.isPending || campaignsLoading || campaignsError} onClick={() => { setTransfer(false); setMovePreview(true); }}>
                   {bulkMoveLead.isPending && <RefreshCw className="mr-1.5 h-3 w-3 animate-spin" />}
-                  Move
+                  Review move
                 </Button>
               </div>
+
+              {campaignsError && selectedPipelineStage && <p role="alert">Campaign rules could not be loaded. Reload the page before moving leads.</p>}
+              {movePreview && destinationStage && (
+                <div className="w-full space-y-2" role="region" aria-label="Review bulk move">
+                  <p>Move {selected.size} leads to {destination?.name} / {destinationStage.name}?</p>
+                  {destinationStage.is_terminal_won && <p>This stage marks eligible leads as won.</p>}
+                  {destinationStage.is_terminal_lost && <p>This stage marks eligible leads as lost.</p>}
+                  {!!destinationCampaigns?.length && <p>Possible campaign enrollment · {destinationCampaigns.map((campaign) => campaign.name).join(', ')}</p>}
+                  {canTransfer && (
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={transfer} onChange={(event) => setTransfer(event.target.checked)} />
+                      Allow transfers from other pipelines
+                    </label>
+                  )}
+                  <Button size="sm" disabled={bulkMoveLead.isPending} onClick={() => void handleMoveToPipeline()}>Confirm move</Button>
+                  <Button size="sm" variant="ghost" disabled={bulkMoveLead.isPending} onClick={() => setMovePreview(false)}>Cancel</Button>
+                </div>
+              )}
 
               <Button variant="ghost" size="icon" className="ml-auto h-7 w-7" onClick={() => setSelected(new Set())}>
                 <X className="h-4 w-4" />
@@ -870,6 +999,20 @@ export function LeadsPage() {
         </CardHeader>
 
         <CardContent>
+          {moveFailures.length > 0 && (
+            <details className="mb-3 rounded-md border p-3 text-sm">
+              <summary>{moveFailures.length} leads could not be moved</summary>
+              <ul className="mt-2 max-h-48 list-disc overflow-auto pl-5">
+                {moveFailures.map(({ leadId, error }) => (
+                  <li key={leadId}>
+                    <Link className="underline" to={`/leads/${leadId}`}>
+                      {leads.find((lead) => lead.id === leadId)?.business_name || leadId}
+                    </Link>{' · '}{error}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {/* ── Loading state ── */}
           {isLoading && <LoadingTable />}
 

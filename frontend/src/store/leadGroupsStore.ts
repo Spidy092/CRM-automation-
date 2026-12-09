@@ -5,7 +5,7 @@ import { z } from 'zod';
 export const leadGroupNameSchema = z.object({ name: z.string().trim().min(1, 'Enter a group name.').max(60) });
 const groupSchema = z.object({ id: z.string(), name: z.string().max(60), filters: z.string() });
 const savedSchema = z.object({ groups: z.record(z.array(groupSchema)) });
-const FILTER_KEYS = ['tab', 'status', 'classification', 'dateRange', 'pipeline', 'q', 'tag'];
+const FILTER_KEYS = ['tab', 'status', 'classification', 'dateRange', 'pipeline', 'q', 'tag', 'tags', 'tagMatch', 'stage', 'contacts'];
 const STORAGE_NAME = 'crm.lead-groups';
 
 function readStoredGroups(fallback: LeadGroupsState['groups']): LeadGroupsState['groups'] {

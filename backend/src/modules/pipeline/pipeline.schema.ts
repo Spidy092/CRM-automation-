@@ -39,6 +39,11 @@ export const moveLeadSchema = z.object({
   stage_id: z.string().uuid(),
 });
 
+export const bulkMoveLeadSchema = moveLeadSchema.omit({ lead_id: true }).extend({
+  lead_ids: z.array(z.string().uuid()).min(1).max(500),
+  transfer: z.boolean().optional(),
+});
+
 export type CreatePipelineInput = z.infer<typeof createPipelineSchema>;
 export type UpdatePipelineInput = z.infer<typeof updatePipelineSchema>;
 export type CreateStageInput = z.infer<typeof createStageSchema>;

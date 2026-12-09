@@ -194,8 +194,19 @@ export interface CustomFieldDefinition {
   updated_at: string;
 }
 
+export interface ImportCrossSourceMatch {
+  row: number;
+  lead_id: string;
+  business_name: string;
+  source_platform: string;
+  channels: Array<'email' | 'phone'>;
+  candidate_count: number;
+}
+
 export interface ImportSummary {
   total: number;
+  cross_source_matches?: ImportCrossSourceMatch[];
+  skipped?: number;
   created: number;
   updated: number;
   failed: number;

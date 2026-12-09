@@ -144,9 +144,16 @@ const validInput = {
 
 describe('additional lead contacts validation', () => {
   it('allows empty lists and rejects invalid additional contacts', () => {
-    expect(createLeadSchema.safeParse({ ...validInput, additional_emails: [], additional_phones: [] }).success).toBe(true);
-    expect(createLeadSchema.safeParse({ ...validInput, additional_emails: ['bad-address'] }).success).toBe(false);
-    expect(createLeadSchema.safeParse({ ...validInput, additional_phones: [''] }).success).toBe(false);
+    expect(
+      createLeadSchema.safeParse({ ...validInput, additional_emails: [], additional_phones: [] })
+        .success,
+    ).toBe(true);
+    expect(
+      createLeadSchema.safeParse({ ...validInput, additional_emails: ['bad-address'] }).success,
+    ).toBe(false);
+    expect(createLeadSchema.safeParse({ ...validInput, additional_phones: [''] }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -408,7 +415,6 @@ describe('updateLeadFields', () => {
     ).rejects.toMatchObject({ statusCode: 422 });
     expect(updateLead).not.toHaveBeenCalled();
   });
-
 
   it('throws 404 when not found', async () => {
     (findLeadById as jest.Mock).mockResolvedValue(null);
@@ -722,7 +728,6 @@ describe('bulkUpdateLeads', () => {
     expect(repoBulkUpdate).not.toHaveBeenCalled();
   });
 
-
   it('appends trimmed tags without replacing old tags and emits events only for new tags', async () => {
     (findLeadsByIds as jest.Mock).mockResolvedValue([
       { ...baseRow, id: 'lead-1', tags: ['vip'] },
@@ -826,7 +831,7 @@ describe('bulkUpdateLeads', () => {
       is_terminal_won: true,
       is_terminal_lost: false,
     });
-    (findLeadById as jest.Mock).mockResolvedValue({
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({
       id: 'lead-1',
       status: 'active',
       pipeline_stage_id: 'stage-old',
@@ -847,11 +852,11 @@ describe('bulkUpdateLeads', () => {
     const actor = { id: 'admin-1', role: 'admin' as const };
     const count = await bulkUpdateLeads(['lead-1'], { pipeline_stage_id: 'stage-won' }, actor);
     expect(count).toBe(1);
-    expect(updateLeadOutcome).toHaveBeenCalledWith('lead-1', 'won');
+    expect(updateLeadOutcome).toHaveBeenCalledWith('lead-1', 'won', expect.anything());
   });
 
   it('rejects bulk move when lead belongs to a different pipeline (H3)', async () => {
-    (findLeadById as jest.Mock).mockResolvedValue({
+    (findLeadByIdForUpdate as jest.Mock).mockResolvedValue({
       id: 'lead-1',
       status: 'active',
       pipeline_stage_id: 'stage-p1',

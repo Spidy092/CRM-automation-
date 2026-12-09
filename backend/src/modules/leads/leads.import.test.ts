@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 jest.mock('../../workers/queue');
 jest.mock('./leads.repository', () => ({
   findExistingForDedup: jest.fn(),
+  findCrossSourceImportMatches: jest.fn(),
   insertLead: jest.fn(),
   updateLead: jest.fn(),
   findLeadById: jest.fn(),
@@ -19,13 +20,19 @@ jest.mock('../custom-fields/customFields.service', () => ({
 jest.mock('../../shared/utils/audit', () => ({ writeAuditLog: jest.fn() }));
 
 import { importLeads, isSupportedFile, parseFile } from './leads.import';
-import { findExistingForDedup, insertLead, updateLead } from './leads.repository';
+import {
+  findCrossSourceImportMatches,
+  findExistingForDedup,
+  insertLead,
+  updateLead,
+} from './leads.repository';
 import { validateCustomFieldValues } from '../custom-fields/customFields.service';
 import { findActiveDefinitions } from '../custom-fields/customFields.repository';
 import { enqueueScoringCalculate } from '../../workers/queue';
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(findCrossSourceImportMatches).mockResolvedValue([]);
   (findActiveDefinitions as jest.Mock).mockResolvedValue([]);
   (validateCustomFieldValues as jest.Mock).mockReturnValue({
     valid: true,
@@ -61,11 +68,27 @@ describe('parseFile', () => {
   it('parses a multi-sheet XLSX buffer into row objects across all sheets (F3)', () => {
     const wb = XLSX.utils.book_new();
     const ws1 = XLSX.utils.aoa_to_sheet([
-      ['business_name', 'contact_name', 'phone', 'email', 'industry', 'location', 'source_platform'],
+      [
+        'business_name',
+        'contact_name',
+        'phone',
+        'email',
+        'industry',
+        'location',
+        'source_platform',
+      ],
       ['Beta', 'Jane', '+1987654321', 'jane@beta.com', 'Tech', 'LA', 'manual_upload'],
     ]);
     const ws2 = XLSX.utils.aoa_to_sheet([
-      ['business_name', 'contact_name', 'phone', 'email', 'industry', 'location', 'source_platform'],
+      [
+        'business_name',
+        'contact_name',
+        'phone',
+        'email',
+        'industry',
+        'location',
+        'source_platform',
+      ],
       ['Gamma', 'Guy', '+1555555555', 'guy@gamma.com', 'Finance', 'CHI', 'manual_upload'],
     ]);
     XLSX.utils.book_append_sheet(wb, ws1, 'Sheet1');
@@ -83,6 +106,68 @@ describe('parseFile', () => {
 });
 
 describe('importLeads', () => {
+  it('previews lead rows with missing contacts and skips repeated identities without writing', async () => {
+    const csv =
+      'business_name,contact_name,phone,email,industry,location\n' +
+      'Acme,,,owner@acme.com,Tech,NYC\n' +
+      'Acme,,,owner@acme.com,Tech,NYC\n' +
+      'Beta,,,,Tech,LA\n';
+    (findExistingForDedup as jest.Mock).mockResolvedValue(null);
+
+    const preview = await importLeads(
+      Buffer.from(csv),
+      'leads.csv',
+      'manual',
+      { id: 'admin-1' },
+      {
+        preview: 'true',
+        duplicate_mode: 'skip',
+      },
+    );
+
+    expect(preview).toMatchObject({ total: 3, created: 2, skipped: 1, failed: 0 });
+    expect(insertLead).not.toHaveBeenCalled();
+    expect(updateLead).not.toHaveBeenCalled();
+  });
+
+  it('reports cross-source matches from real primary and additional contacts without writing', async () => {
+    const csv =
+      'business_name,contact_name,phone,email,industry,location,additional_emails,additional_phones\n' +
+      'Acme,,+01234567891,placeholder@google-scraped.local,Tech,NYC,Owner@acme.com,+15551234567\n';
+    jest.mocked(findExistingForDedup).mockResolvedValue(null);
+    const match = {
+      row: 2,
+      lead_id: 'lead-1',
+      business_name: 'Acme',
+      source_platform: 'website',
+      channels: ['email', 'phone'] as Array<'email' | 'phone'>,
+      candidate_count: 1,
+    };
+    jest.mocked(findCrossSourceImportMatches).mockResolvedValue([match]);
+
+    const result = await importLeads(
+      Buffer.from(csv),
+      'leads.csv',
+      'manual',
+      { id: 'admin-1' },
+      {
+        preview: 'true',
+      },
+    );
+
+    expect(findCrossSourceImportMatches).toHaveBeenCalledWith([
+      {
+        row: 2,
+        source: 'manual',
+        emails: ['owner@acme.com'],
+        phones: ['+15551234567'],
+      },
+    ]);
+    expect(result).toMatchObject({ created: 1, updated: 0, cross_source_matches: [match] });
+    expect(insertLead).not.toHaveBeenCalled();
+    expect(updateLead).not.toHaveBeenCalled();
+  });
+
   it('creates new leads, updates existing ones, and collects failures', async () => {
     const csv =
       'business_name,contact_name,phone,email,industry,location,source_platform\n' +

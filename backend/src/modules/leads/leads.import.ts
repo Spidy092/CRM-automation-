@@ -2,11 +2,25 @@ import { parse as parseCsv } from 'csv-parse/sync';
 import { read as readXlsx, utils } from 'xlsx';
 import { enqueueLeadEvent, enqueueScoringCalculate } from '../../workers/queue';
 import { writeAuditLog } from '../../shared/utils/audit';
-import { normalizePhone } from '../../shared/utils/phone';
+import {
+  isE164,
+  isPlaceholderEmail,
+  isPlaceholderPhone,
+  normalizePhone,
+} from '../../shared/utils/phone';
 import { findActiveDefinitions } from '../custom-fields/customFields.repository';
 import { validateCustomFieldValues } from '../custom-fields/customFields.service';
-import { findExistingForDedup, insertLead, updateLead } from './leads.repository';
-import { createLeadSchema } from './leads.schema';
+import {
+  findCrossSourceImportMatches,
+  findExistingForDedup,
+  insertLead,
+  updateLead,
+  type ImportContactIdentity,
+} from './leads.repository';
+import { createLeadSchema, type importLeadOptionsSchema } from './leads.schema';
+import { findStageById } from '../pipeline/pipeline.repository';
+import { AppError } from '../../shared/middleware/errorHandler';
+import type { z } from 'zod';
 import { ImportSummary, LeadInput } from './leads.types';
 
 const ALLOWED_EXTENSIONS = ['.csv', '.xlsx', '.xls'];
@@ -122,6 +136,8 @@ function mapRow(raw: Record<string, unknown>, defaultSource: string): LeadInput 
     'review_count',
     'source_platform',
     'tags',
+    'additional_emails',
+    'additional_phones',
     'notes',
   ]);
 
@@ -137,6 +153,14 @@ function mapRow(raw: Record<string, unknown>, defaultSource: string): LeadInput 
     contact_name: toStr(norm.contact_name),
     phone: toStr(norm.phone),
     email: toStr(norm.email),
+    additional_emails: toStr(norm.additional_emails)
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
+    additional_phones: toStr(norm.additional_phones)
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
     website: toStr(norm.website) || null,
     industry: toStr(norm.industry),
     location: toStr(norm.location),
@@ -170,7 +194,19 @@ export async function importLeads(
   filename: string,
   defaultSource: string,
   actor: ImportActor,
+  options: z.infer<typeof importLeadOptionsSchema> = {},
 ): Promise<ImportSummary> {
+  const stageId = options.pipeline_stage_id;
+  if (stageId) {
+    const stage = await findStageById(stageId);
+    if (!stage) throw new AppError('Import destination stage was not found', 404);
+    if (stage.is_terminal_won || stage.is_terminal_lost) {
+      throw new AppError('Choose an in-progress stage for new leads', 422);
+    }
+  }
+  const preview = options.preview === 'true';
+  const previewKeys = new Set<string>();
+  const contactIdentities: ImportContactIdentity[] = [];
   const rows = parseFile(buffer, filename);
   const summary: ImportSummary = {
     total: rows.length,
@@ -200,6 +236,8 @@ export async function importLeads(
         ...parsed.data,
         email: parsed.data.email.trim().toLowerCase(),
         phone: normalizePhone(parsed.data.phone),
+        additional_emails: parsed.data.additional_emails?.map((email) => email.toLowerCase()),
+        additional_phones: parsed.data.additional_phones?.map(normalizePhone),
       };
 
       const cfResult = validateCustomFieldValues(defs, input.custom_fields ?? null);
@@ -211,12 +249,50 @@ export async function importLeads(
       input.custom_fields = cfResult.sanitized;
 
       const existing = await findExistingForDedup(input.email, input.phone, input.source_platform);
+      if (preview) {
+        const emails = [input.email, ...(input.additional_emails ?? [])].filter(
+          (email) => email && !isPlaceholderEmail(email),
+        );
+        const phones = [input.phone, ...(input.additional_phones ?? [])].filter(
+          (phone) => isE164(phone) && !isPlaceholderPhone(phone),
+        );
+        if (emails.length || phones.length) {
+          contactIdentities.push({ row: rowNumber, source: input.source_platform, emails, phones });
+        }
+        const identityKeys = [
+          ...(input.email ? [JSON.stringify([input.source_platform, 'email', input.email])] : []),
+          ...(input.phone ? [JSON.stringify([input.source_platform, 'phone', input.phone])] : []),
+        ];
+        const duplicate = existing || identityKeys.some((key) => previewKeys.has(key));
+        if (duplicate && options.duplicate_mode === 'skip') {
+          summary.skipped = (summary.skipped ?? 0) + 1;
+        } else {
+          for (const key of identityKeys) previewKeys.add(key);
+          if (duplicate) summary.updated++;
+          else summary.created++;
+        }
+        continue;
+      }
+      if (existing && options.duplicate_mode === 'skip') {
+        summary.skipped = (summary.skipped ?? 0) + 1;
+        continue;
+      }
       if (existing) {
         const mergePatch: Partial<LeadInput> = {};
         if (input.business_name) mergePatch.business_name = input.business_name;
         if (input.contact_name) mergePatch.contact_name = input.contact_name;
         if (input.phone) mergePatch.phone = input.phone;
         if (input.email) mergePatch.email = input.email;
+        if (input.additional_emails?.length) {
+          mergePatch.additional_emails = [
+            ...new Set([...(existing.additional_emails ?? []), ...input.additional_emails]),
+          ];
+        }
+        if (input.additional_phones?.length) {
+          mergePatch.additional_phones = [
+            ...new Set([...(existing.additional_phones ?? []), ...input.additional_phones]),
+          ];
+        }
         if (input.website) mergePatch.website = input.website;
         if (input.industry) mergePatch.industry = input.industry;
         if (input.location) mergePatch.location = input.location;
@@ -246,7 +322,9 @@ export async function importLeads(
         });
         void enqueueScoringCalculate(updated.id);
       } else {
-        const created = await insertLead(input);
+        const created = await insertLead(
+          stageId ? { ...input, pipeline_stage_id: stageId } : input,
+        );
         summary.created++;
         await writeAuditLog({
           userId: actor.id,
@@ -268,5 +346,9 @@ export async function importLeads(
     }
   }
 
+  if (contactIdentities.length) {
+    const matches = await findCrossSourceImportMatches(contactIdentities);
+    if (matches.length) summary.cross_source_matches = matches;
+  }
   return summary;
 }

@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useImportLeads } from '@/api/leads';
+import { usePipelines } from '@/api/pipelines';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,6 +17,10 @@ const ERRORS_PER_PAGE = 50;
 export function ImportLeadsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState('manual');
+  const [stageId, setStageId] = useState('');
+  const [duplicateMode, setDuplicateMode] = useState<'update' | 'skip'>('skip');
+  const [isPreview, setIsPreview] = useState(false);
+  const { data: pipelines } = usePipelines();
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [errorPage, setErrorPage] = useState(1);
@@ -25,6 +30,7 @@ export function ImportLeadsPage() {
   const { showToast } = useToast();
 
   const validateAndSetFile = (selectedFile: File) => {
+    if (importLeads.isPending) return;
     if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
       showToast('File size exceeds maximum allowed limit of 10MB.', 'error');
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -32,6 +38,7 @@ export function ImportLeadsPage() {
     }
     setFile(selectedFile);
     setSummary(null);
+    setIsPreview(false);
     setErrorPage(1);
   };
 
@@ -71,9 +78,12 @@ export function ImportLeadsPage() {
     }
 
     try {
-      const result = await importLeads.mutateAsync({ file, source });
+      const preview = !isPreview;
+      const result = await importLeads.mutateAsync({ file, source, stageId, duplicateMode, preview });
+      setIsPreview(preview);
       setSummary(result);
       setErrorPage(1);
+      if (preview) return;
       const created = result.created + result.updated;
       showToast(
         result.failed > 0
@@ -100,7 +110,7 @@ export function ImportLeadsPage() {
           <CardTitle>Upload File</CardTitle>
           <CardDescription>
             Import leads from CSV or Excel files (max 10MB). The file should contain columns for business_name,
-            contact_name, email, phone, industry, location, and source_platform. Any other columns will be automatically mapped to your Custom Fields.
+            contact_name, email, phone, industry, location, and source_platform. Leave missing emails or phones blank. Use additional_emails and additional_phones for comma-separated values. Other columns can map to custom fields.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -110,7 +120,8 @@ export function ImportLeadsPage() {
               <select
                 id="source"
                 value={source}
-                onChange={(e) => setSource(e.target.value)}
+                onChange={(e) => { setSource(e.target.value); setIsPreview(false); setSummary(null); }}
+                disabled={importLeads.isPending}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <option value="manual">Manual Upload</option>
@@ -120,6 +131,32 @@ export function ImportLeadsPage() {
                 <option value="google_ads">Google Ads</option>
                 <option value="website">Website Form</option>
               </select>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="import-stage">Stage for new leads</Label>
+                <select id="import-stage" value={stageId} disabled={importLeads.isPending}
+                  onChange={(event) => { setStageId(event.target.value); setIsPreview(false); setSummary(null); }}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="">Leave unassigned</option>
+                  {pipelines?.map((pipeline) => (
+                    <optgroup label={pipeline.name} key={pipeline.id}>
+                      {pipeline.stages?.filter((stage) => !stage.is_terminal_won && !stage.is_terminal_lost)
+                        .map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="import-duplicates">Duplicates</Label>
+                <select id="import-duplicates" value={duplicateMode} disabled={importLeads.isPending}
+                  onChange={(event) => { setDuplicateMode(event.target.value === 'update' ? 'update' : 'skip'); setIsPreview(false); setSummary(null); }}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="skip">Skip matching leads</option>
+                  <option value="update">Update matching leads</option>
+                </select>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -162,10 +199,10 @@ export function ImportLeadsPage() {
                 {importLeads.isPending ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Importing leads...
+                    {isPreview ? 'Importing leads…' : 'Checking file…'}
                   </>
                 ) : (
-                  'Import Leads'
+                  isPreview ? 'Confirm import' : 'Preview import'
                 )}
               </Button>
             </div>
@@ -176,7 +213,8 @@ export function ImportLeadsPage() {
       {summary && (
         <Card>
           <CardHeader>
-            <CardTitle>Import Summary</CardTitle>
+            <CardTitle>{isPreview ? 'Import preview' : 'Import summary'}</CardTitle>
+            {isPreview && <CardDescription>Preview counts are estimates. Matching leads are checked again when you confirm. New leads can trigger active campaigns based on source and tags.</CardDescription>}
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -198,12 +236,55 @@ export function ImportLeadsPage() {
               </div>
             </div>
 
+            {!!summary.skipped && <p className="mt-3 text-sm">{summary.skipped} matching leads {isPreview ? 'would be skipped' : 'skipped'}.</p>}
+            {isPreview && !!summary.cross_source_matches?.length && (
+              <section aria-label="Possible duplicates across sources" className="mt-6 space-y-3">
+                <h3 className="font-medium">{summary.cross_source_matches.length} rows may already exist under another source</h3>
+                <p className="text-sm text-muted-foreground">
+                  Review the linked leads before confirming. Shared phone numbers can belong to different people or branches.
+                  Import confirmation uses the duplicate setting for leads from the same source.
+                </p>
+                <div className="max-h-64 overflow-auto rounded-lg border">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b">
+                        <th scope="col" className="px-3 py-2">Row</th>
+                        <th scope="col" className="px-3 py-2">Existing lead</th>
+                        <th scope="col" className="px-3 py-2">Source</th>
+                        <th scope="col" className="px-3 py-2">Matches on</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.cross_source_matches.map((match) => (
+                        <tr key={match.row} className="border-b last:border-0">
+                          <td className="px-3 py-2">{match.row}</td>
+                          <td className="px-3 py-2">
+                            <Link to={`/leads/${match.lead_id}`} target="_blank" rel="noopener noreferrer" className="underline">
+                              {match.business_name}
+                            </Link>
+                            {match.candidate_count > 1 && (
+                              <span className="ml-2 text-muted-foreground">+{match.candidate_count - 1} possible matches</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">{match.source_platform}</td>
+                          <td className="px-3 py-2">{match.channels.join(' and ')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
             {summary.errors.length > 0 && (
               <div className="mt-6">
                 <div className="mb-2 flex items-center justify-between">
                   <h3 className="font-medium text-slate-900">
                     Errors ({summary.errors.length})
                   </h3>
+                  <a className="text-sm underline" download="lead-import-errors.json"
+                    href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(summary.errors, null, 2))}`}>
+                    Download errors
+                  </a>
                   {totalErrorPages > 1 && (
                     <span className="text-xs text-slate-500">
                       Page {errorPage} of {totalErrorPages}

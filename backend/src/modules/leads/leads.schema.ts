@@ -18,9 +18,9 @@ export type GoogleContactProvenance = z.infer<typeof googleContactProvenanceSche
 
 const baseLeadSchema = z.object({
   business_name: z.string().min(1, 'business_name is required').max(255),
-  contact_name: z.string().min(1, 'contact_name is required').max(255),
-  phone: z.string().min(1, 'phone is required').max(50),
-  email: z.string().email('email must be a valid email address').max(255),
+  contact_name: z.string().trim().max(255),
+  phone: z.string().trim().max(50),
+  email: z.union([z.string().trim().email().max(255), z.literal('')]),
   additional_emails: z.array(z.string().email().max(255)).optional(),
   additional_phones: z
     .array(
@@ -45,6 +45,13 @@ const baseLeadSchema = z.object({
 });
 
 export const createLeadSchema = baseLeadSchema;
+
+export const importLeadOptionsSchema = z.object({
+  source_platform: z.string().trim().max(100).optional(),
+  pipeline_stage_id: z.string().uuid().optional(),
+  duplicate_mode: z.enum(['update', 'skip']).optional(),
+  preview: z.enum(['true', 'false']).optional(),
+});
 
 export const updateLeadSchema = baseLeadSchema.partial().extend({
   whatsapp_opted_in: z.boolean().optional(),
@@ -84,9 +91,13 @@ export const listLeadsQuerySchema = z.object({
   country: z.string().max(100).optional(),
   assigned_to: z.string().uuid().optional(),
   pipeline_id: z.string().uuid().optional(),
+  stage_id: z.string().uuid().optional(),
+  outreach_state: z.enum(['contacted', 'uncontacted', 'replied']).optional(),
+  contact_availability: z.enum(['email_only', 'phone_only', 'both', 'missing']).optional(),
   search: z.string().max(255).optional(),
   exact_tag: z.string().min(1).max(100).optional(), // Preserve literal commas and spaces.
   tags: z.string().max(255).optional(), // comma-separated
+  tags_match: z.enum(['any', 'all']).optional(),
   exclude_tags: z.string().max(255).optional(), // comma-separated
   /** ISO-8601 datetime string — returns leads created on or after this point */
   created_after: z.string().datetime({ offset: true }).optional(),
@@ -149,10 +160,10 @@ export const bulkUpdateSchema = z
         })
         .optional(),
     }),
-    tag_mode: z.enum(['replace', 'append']).optional(),
+    tag_mode: z.enum(['replace', 'append', 'remove']).optional(),
   })
   .superRefine((value, ctx) => {
-    if (value.tag_mode !== 'append') return;
+    if (value.tag_mode !== 'append' && value.tag_mode !== 'remove') return;
     if (
       Object.keys(value.patch).some((key) => key !== 'tags') ||
       !value.patch.tags?.length ||
@@ -162,7 +173,7 @@ export const bulkUpdateSchema = z
         code: z.ZodIssueCode.custom,
         path: ['patch', 'tags'],
         message:
-          'Add tags requires only non-empty tags, up to 100 characters each, without commas.',
+          'Tag actions require only non-empty tags, up to 100 characters each, without commas.',
       });
     }
   });

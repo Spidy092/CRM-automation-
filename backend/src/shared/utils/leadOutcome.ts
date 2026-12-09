@@ -21,6 +21,7 @@ export function resolveStageOutcome(
   currentStatus: string,
   stage: StageOutcomeFlags | null,
 ): LeadOutcomeStatus | null {
+  if (currentStatus === 'opted_out') return null;
   if (stage?.is_terminal_won) return currentStatus === 'won' ? null : 'won';
   if (stage?.is_terminal_lost) return currentStatus === 'lost' ? null : 'lost';
   if (currentStatus === 'won' || currentStatus === 'lost') return 'active';

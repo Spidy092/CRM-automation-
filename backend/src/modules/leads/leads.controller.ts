@@ -5,6 +5,7 @@ import { AuthenticatedUser } from '../../shared/types';
 import { clampLimit, decodeCursor } from '../../shared/utils/pagination';
 import {
   createLeadSchema,
+  importLeadOptionsSchema,
   listLeadsQuerySchema,
   leadTimelineQuerySchema,
   pauseLeadSchema,
@@ -75,10 +76,14 @@ export async function listLeadsHandler(
       search: parsed.search,
       tags,
       exact_tag: parsed.exact_tag,
+      tags_match: parsed.tags_match,
       exclude_tags: excludeTags,
       created_after: parsed.created_after,
       unclassified: parsed.unclassified || undefined,
       pipeline_id: parsed.pipeline_id,
+      stage_id: parsed.stage_id,
+      outreach_state: parsed.outreach_state,
+      contact_availability: parsed.contact_availability,
     };
 
     const result = await leadsService.listLeads(filters, actorFromReq(req));
@@ -219,18 +224,15 @@ export async function importLeadsHandler(
       throw new AppError('Unsupported file type. Allowed: .csv, .xlsx, .xls', 400);
     }
 
-    const body = req.body as Record<string, unknown>;
-    const sourceField = body['source_platform'];
-    const defaultSource =
-      typeof sourceField === 'string' && sourceField.trim() ? sourceField.trim() : 'manual_upload';
-
+    const options = importLeadOptionsSchema.parse(req.body ?? {});
     const summary = await importLeads(
       req.file.buffer,
       req.file.originalname,
-      defaultSource,
+      options.source_platform || 'manual_upload',
       actorFromReq(req),
+      options,
     );
-    sendSuccess(res, summary, 201);
+    sendSuccess(res, summary, options.preview === 'true' ? 200 : 201);
   } catch (err) {
     next(err);
   }

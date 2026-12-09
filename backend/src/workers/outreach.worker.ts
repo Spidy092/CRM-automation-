@@ -652,7 +652,7 @@ async function dispatchClaimedStep(opts: {
     // ── Automated Pipeline Stage Progression ────────────────────────────
     try {
       const lead = await findLeadById(leadId);
-      if (lead && lead.pipeline_stage_id) {
+      if (lead?.pipeline_stage_id && lead.status === 'active') {
         const stageQuery = await pool.query<{ pipeline_id: string }>(
           'SELECT pipeline_id FROM pipeline_stages WHERE id = $1',
           [lead.pipeline_stage_id],
@@ -660,44 +660,48 @@ async function dispatchClaimedStep(opts: {
         if (stageQuery.rows.length > 0) {
           const pipelineId = stageQuery.rows[0].pipeline_id;
           const stagesQuery = await pool.query<{ id: string; name: string }>(
-            'SELECT id, name FROM pipeline_stages WHERE pipeline_id = $1 ORDER BY position',
+            'SELECT id, name FROM pipeline_stages WHERE pipeline_id = $1 AND NOT is_terminal_won AND NOT is_terminal_lost ORDER BY position',
             [pipelineId],
           );
 
           let targetStageId: string | null = null;
           if (stepNumber === 1) {
-            const contacted = stagesQuery.rows.find((s) =>
-              s.name.toLowerCase().includes('contacted'),
+            const contacted = stagesQuery.rows.find(
+              (s) => s.name.trim().toLowerCase() === 'contacted',
             );
             if (contacted) targetStageId = contacted.id;
           } else if (stepNumber > 1) {
-            const followUp = stagesQuery.rows.find(
-              (s) =>
-                s.name.toLowerCase().includes('follow-up') ||
-                s.name.toLowerCase().includes('follow up'),
+            const followUp = stagesQuery.rows.find((s) =>
+              ['follow-up', 'follow up', 'follow-up required'].includes(
+                s.name.trim().toLowerCase(),
+              ),
             );
             if (followUp) targetStageId = followUp.id;
           }
 
           if (targetStageId && targetStageId !== lead.pipeline_stage_id) {
-            await pool.query('UPDATE leads SET pipeline_stage_id = $1 WHERE id = $2', [
-              targetStageId,
-              leadId,
-            ]);
-            await enqueueLeadEvent({
-              event: 'lead.stage_moved',
-              leadId,
-              payload: {
-                fromStageId: lead.pipeline_stage_id,
-                toStageId: targetStageId,
-                pipelineId,
-              },
-            });
-            logger.info('automated pipeline progression triggered', {
-              leadId,
-              stepNumber,
-              targetStageId,
-            });
+            const moved = await pool.query(
+              `UPDATE leads SET pipeline_stage_id = $1
+               WHERE id = $2 AND pipeline_stage_id = $3 AND status = 'active'
+                 AND deleted_at IS NULL`,
+              [targetStageId, leadId, lead.pipeline_stage_id],
+            );
+            if (moved.rowCount) {
+              await enqueueLeadEvent({
+                event: 'lead.stage_moved',
+                leadId,
+                payload: {
+                  fromStageId: lead.pipeline_stage_id,
+                  toStageId: targetStageId,
+                  pipelineId,
+                },
+              });
+              logger.info('automated pipeline progression triggered', {
+                leadId,
+                stepNumber,
+                targetStageId,
+              });
+            }
           }
         }
       }

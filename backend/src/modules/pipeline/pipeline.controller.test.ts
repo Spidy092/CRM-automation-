@@ -10,6 +10,7 @@ import {
   updateStageHandler,
   deleteStageHandler,
   moveLeadHandler,
+  bulkMoveLeadsHandler,
 } from './pipeline.controller';
 import * as service from './pipeline.service';
 import { ZodError } from 'zod';
@@ -154,9 +155,24 @@ describe('pipeline.controller', () => {
     });
   });
 
+  it('returns per-lead results from a validated bulk move request', async () => {
+    const leadId = '550e8400-e29b-41d4-a716-446655440001';
+    const stageId = '550e8400-e29b-41d4-a716-446655440002';
+    const result = { succeeded: [leadId], unchanged: [], failed: [] };
+    mocked.bulkMoveLeads.mockResolvedValue(result);
+    const res = mockRes() as Response;
+    await bulkMoveLeadsHandler(
+      mockReq({ body: { lead_ids: [leadId], stage_id: stageId, transfer: true } }) as Request,
+      res,
+      mockNext,
+    );
+    expect(mocked.bulkMoveLeads).toHaveBeenCalledWith([leadId], stageId, expect.anything(), true);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: result }));
+  });
+
   describe('moveLeadHandler', () => {
     it('returns 200 on success', async () => {
-      mocked.moveLead.mockResolvedValue(undefined);
+      mocked.moveLead.mockResolvedValue(true);
       const res = mockRes() as Response;
       await moveLeadHandler(
         mockReq({ body: { lead_id: '550e8400-e29b-41d4-a716-446655440001', stage_id: '550e8400-e29b-41d4-a716-446655440002' } }) as Request,

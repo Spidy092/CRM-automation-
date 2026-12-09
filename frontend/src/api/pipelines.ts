@@ -139,6 +139,7 @@ export function useMoveLead() {
 
 export interface BulkMoveResult {
   succeeded: string[];
+  unchanged: string[];
   failed: Array<{ leadId: string; error: string }>;
 }
 
@@ -146,36 +147,13 @@ export function useBulkMoveLead() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ leadIds, stageId }: { leadIds: string[]; stageId: string }): Promise<BulkMoveResult> => {
-      const results = await Promise.allSettled(
-        leadIds.map(async (leadId) => {
-          await apiClient.post<ApiResponse<{ message: string }>>('/pipelines/move-lead', {
-            lead_id: leadId,
-            stage_id: stageId,
-          });
-          return leadId;
-        })
-      );
-
-      const succeeded: string[] = [];
-      const failed: Array<{ leadId: string; error: string }> = [];
-
-      results.forEach((res, index) => {
-        const leadId = leadIds[index];
-        if (res.status === 'fulfilled') {
-          succeeded.push(leadId);
-        } else {
-          const reason = res.reason;
-          const msg = reason?.response?.data?.error || reason?.message || 'Failed to move lead';
-          failed.push({ leadId, error: msg });
-        }
+    mutationFn: async ({ leadIds, stageId, transfer }: { leadIds: string[]; stageId: string; transfer?: boolean }): Promise<BulkMoveResult> => {
+      const response = await apiClient.post<ApiResponse<BulkMoveResult>>('/pipelines/bulk-move-leads', {
+        lead_ids: leadIds,
+        stage_id: stageId,
+        transfer,
       });
-
-      if (failed.length > 0 && succeeded.length === 0) {
-        throw new Error(failed[0].error || 'Failed to move selected leads');
-      }
-
-      return { succeeded, failed };
+      return response.data.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['leads'] });

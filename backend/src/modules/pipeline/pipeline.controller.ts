@@ -12,6 +12,7 @@ import {
   updateStageById,
   deleteStageById,
   moveLead,
+  bulkMoveLeads,
 } from './pipeline.service';
 import {
   createPipelineSchema,
@@ -19,6 +20,7 @@ import {
   createStageSchema,
   updateStageSchema,
   moveLeadSchema,
+  bulkMoveLeadSchema,
 } from './pipeline.schema';
 
 interface Actor {
@@ -165,5 +167,21 @@ export async function moveLeadHandler(
     sendSuccess(res, { message: 'Lead moved successfully' });
   } catch (err) {
     next(err);
+  }
+}
+
+export async function bulkMoveLeadsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = bulkMoveLeadSchema.parse(req.body);
+    sendSuccess(
+      res,
+      await bulkMoveLeads(parsed.lead_ids, parsed.stage_id, actorFromReq(req), parsed.transfer),
+    );
+  } catch (error) {
+    next(error);
   }
 }

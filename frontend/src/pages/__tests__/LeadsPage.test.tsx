@@ -130,8 +130,44 @@ describe('LeadsPage', () => {
       const calls = vi.mocked(apiClient.get).mock.calls.filter(([url]) => url === '/leads');
       const config = calls[calls.length - 1][1];
       expect(config?.params.get('exact_tag')).toBe('Schools, Bengaluru');
-      expect(config?.params.get('tags')).toBe('contacted');
+      expect(config?.params.get('outreach_state')).toBe('contacted');
     });
+  });
+
+  it('reviews a bulk move and keeps only failed leads selected', async () => {
+    const generic = await apiClient.get('/leads');
+    const fixture = generic.data.data[0];
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (url === '/pipelines') {
+        return { data: { success: true, data: [{ id: 'pipe', name: 'Sales', stages: [{ id: 'stage', name: 'Qualified' }] }] } };
+      }
+      if (url === '/leads') {
+        return { data: { success: true, data: [
+          { ...fixture, id: 'lead-1', business_name: 'School One' },
+          { ...fixture, id: 'lead-2', business_name: 'School Two' },
+        ], meta: { total: 2, limit: 25, hasMore: false } } };
+      }
+      return { data: { success: true, data: [] } };
+    });
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ data: { success: true, data: {
+      succeeded: ['lead-1'],
+      unchanged: [],
+      failed: [{ leadId: 'lead-2', error: 'Lead not found' }],
+    } } });
+
+    renderWithProviders(<LeadsPage />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    const stage = await screen.findByRole('option', { name: 'Qualified' });
+    fireEvent.change(stage.closest('select')!, { target: { value: 'stage' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review move' }));
+    expect(screen.getByRole('region', { name: 'Review bulk move' })).toHaveTextContent('Move 2 leads to Sales / Qualified?');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm move' }));
+
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/pipelines/bulk-move-leads', {
+      lead_ids: ['lead-1', 'lead-2'], stage_id: 'stage', transfer: false,
+    }));
+    expect(await screen.findByText('1 moved, 1 failed. Lead not found')).toBeInTheDocument();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
   });
 
   it('renders successfully', async () => {

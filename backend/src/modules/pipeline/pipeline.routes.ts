@@ -14,6 +14,7 @@ import {
   updateStageHandler,
   deleteStageHandler,
   moveLeadHandler,
+  bulkMoveLeadsHandler,
 } from './pipeline.controller';
 
 const router = Router();
@@ -21,6 +22,7 @@ const router = Router();
 router.use(wrap(authenticate), authenticatedLimiter);
 
 router.post('/move-lead', authorize('admin', 'manager', 'sales'), wrap(moveLeadHandler));
+router.post('/bulk-move-leads', authorize('admin', 'manager', 'sales'), wrap(bulkMoveLeadsHandler));
 
 router.get('/stages/:id', wrap(listStagesHandler));
 router.put('/stages/:id', authorize('admin', 'manager'), wrap(updateStageHandler));

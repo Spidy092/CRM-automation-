@@ -2,8 +2,10 @@ import { AppError } from '../../shared/middleware/errorHandler';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { resolveStageOutcome } from '../../shared/utils/leadOutcome';
 import { enqueueLeadEvent } from '../../workers/queue';
-import { findLeadById, updateLeadOutcome } from '../leads/leads.repository';
+import { findLeadByIdForUpdate, updateLeadOutcome } from '../leads/leads.repository';
+import { withTransaction } from '../../shared/utils/db';
 import { insertActivity } from '../activities/activities.repository';
+import { runPostCommitEffects } from '../leads/leads.service';
 import {
   findPipelines,
   findPipelineById,
@@ -207,72 +209,132 @@ export async function deleteStageById(id: string, actor: Actor): Promise<void> {
   });
 }
 
-export async function moveLead(leadId: string, stageId: string, actor: Actor): Promise<void> {
-  const stage = await findStageById(stageId);
-  if (!stage) {
-    throw new AppError('Pipeline stage not found', 404);
+export async function moveLead(
+  leadId: string,
+  stageId: string,
+  actor: Actor,
+  transfer = false,
+): Promise<boolean> {
+  if (transfer && actor.role !== 'admin' && actor.role !== 'manager') {
+    throw new AppError('Only admins and managers can transfer leads between pipelines', 403);
   }
+  const moved = await withTransaction(async (client) => {
+    const stage = await findStageById(stageId, client);
+    if (!stage) throw new AppError('Pipeline stage not found', 404);
 
-  const lead = await findLeadById(leadId);
-  if (!lead) throw new AppError('Lead not found', 404);
-  if (actor.role === 'sales' && lead.assigned_to !== actor.id) {
-    throw new AppError('Forbidden', 403);
-  }
+    const lead = await findLeadByIdForUpdate(leadId, client);
+    if (!lead) throw new AppError('Lead not found', 404);
+    if (actor.role === 'sales' && lead.assigned_to !== actor.id) {
+      throw new AppError('Forbidden', 403);
+    }
+    if (lead.pipeline_stage_id === stageId) return null;
 
-  // H3: Cross-pipeline validation — cannot move lead across different pipelines unless unassigned
-  if (lead.pipeline_stage_id) {
-    const currentStage = await findStageById(lead.pipeline_stage_id);
-    if (currentStage && currentStage.pipeline_id !== stage.pipeline_id) {
+    if (lead.pipeline_stage_id && !transfer) {
+      const currentStage = await findStageById(lead.pipeline_stage_id, client);
+      if (currentStage && currentStage.pipeline_id !== stage.pipeline_id) {
+        throw new AppError(
+          'Target stage belongs to a different pipeline than the lead’s current pipeline',
+          400,
+        );
+      }
+    }
+
+    const isTargetTerminal = stage.is_terminal_won || stage.is_terminal_lost;
+    if (['won', 'lost', 'opted_out'].includes(lead.status) && !isTargetTerminal) {
       throw new AppError(
-        'Target stage belongs to a different pipeline than the lead’s current pipeline',
+        'Cannot move a closed (won/lost/opted_out) lead to an active stage. Reopen the lead status first.',
         400,
       );
     }
-  }
 
-  // H1: Prevent moving closed leads (won/lost/opted_out) to a non-terminal stage
-  const isTargetTerminal = stage.is_terminal_won || stage.is_terminal_lost;
-  const isLeadClosed = ['won', 'lost', 'opted_out'].includes(lead.status);
-  if (isLeadClosed && !isTargetTerminal) {
-    throw new AppError(
-      'Cannot move a closed (won/lost/opted_out) lead to an active stage. Reopen the lead status first.',
-      400,
+    await moveLeadToStage(leadId, stageId, client);
+    await insertActivity(
+      {
+        lead_id: leadId,
+        user_id: actor.id,
+        type: 'status_change',
+        metadata: { field: 'pipeline_stage_id', from: lead.pipeline_stage_id, to: stageId },
+      },
+      client,
     );
-  }
 
-  await moveLeadToStage(leadId, stageId);
+    const outcome = resolveStageOutcome(lead.status, stage);
+    if (outcome) {
+      await updateLeadOutcome(leadId, outcome, client);
+      await insertActivity(
+        {
+          lead_id: leadId,
+          user_id: actor.id,
+          type: 'status_change',
+          metadata: {
+            field: 'status',
+            from: lead.status,
+            to: outcome,
+            reason: 'pipeline_stage_move',
+          },
+        },
+        client,
+      );
+    }
 
-  await writeAuditLog({
-    userId: actor.id,
-    action: 'lead.stage_moved',
-    entityType: 'lead',
-    entityId: leadId,
-    newValue: { pipeline_stage_id: stageId },
-    ipAddress: actor.ipAddress ?? null,
+    return { fromStageId: lead.pipeline_stage_id ?? null, pipelineId: stage.pipeline_id };
   });
+  if (!moved) return false;
 
-  // Deals moved into (or out of) a Closed Won/Lost stage carry their outcome
-  // automatically — see resolveStageOutcome() for the exact rules.
-  const outcome = resolveStageOutcome(lead.status, stage);
-  if (outcome) {
-    await updateLeadOutcome(leadId, outcome);
-    await insertActivity({
-      lead_id: leadId,
-      user_id: actor.id,
-      type: 'status_change',
-      metadata: { field: 'status', from: lead.status, to: outcome, reason: 'pipeline_stage_move' },
-    });
+  await runPostCommitEffects(
+    [
+      () =>
+        writeAuditLog({
+          userId: actor.id,
+          action: 'lead.stage_moved',
+          entityType: 'lead',
+          entityId: leadId,
+          oldValue: { pipeline_stage_id: moved.fromStageId },
+          newValue: { pipeline_stage_id: stageId },
+          ipAddress: actor.ipAddress ?? null,
+        }),
+      async (): Promise<void> => {
+        await enqueueLeadEvent({
+          event: 'lead.stage_moved',
+          leadId,
+          payload: { ...moved, toStageId: stageId },
+        });
+      },
+    ],
+    { leadIds: [leadId] },
+  );
+  return true;
+}
+
+export async function bulkMoveLeads(
+  leadIds: string[],
+  stageId: string,
+  actor: Actor,
+  transfer = false,
+): Promise<{
+  succeeded: string[];
+  unchanged: string[];
+  failed: Array<{ leadId: string; error: string }>;
+}> {
+  const succeeded: string[] = [];
+  const unchanged: string[] = [];
+  const failed: Array<{ leadId: string; error: string }> = [];
+  for (const leadId of new Set(leadIds)) {
+    try {
+      const moved = await moveLead(leadId, stageId, actor, transfer);
+      if (moved) succeeded.push(leadId);
+      else unchanged.push(leadId);
+    } catch (error) {
+      failed.push({
+        leadId,
+        error:
+          error instanceof AppError && error.statusCode < 500
+            ? error.message
+            : 'Could not move this lead. Try again.',
+      });
+    }
   }
-
-  void enqueueLeadEvent({
-    event: 'lead.stage_moved',
-    leadId,
-    payload: {
-      fromStageId: lead.pipeline_stage_id ?? null,
-      toStageId: stageId,
-      pipelineId: stage.pipeline_id,
-    },
-  });
+  return { succeeded, unchanged, failed };
 }
 
 export async function getDefaultPipeline(): Promise<Pipeline | null> {

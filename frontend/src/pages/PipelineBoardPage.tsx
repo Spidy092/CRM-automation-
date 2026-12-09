@@ -11,6 +11,7 @@ import { getApiErrorMessage } from '@/lib/apiError';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Settings, Phone, Mail, Building2, Zap, ChevronDown } from 'lucide-react';
 import type { Lead } from '@/types';
+import { getLeadContactChannels } from '@/lib/leadContacts';
 
 /**
  * Campaigns that auto-enroll leads dropped into this stage — precise
@@ -277,6 +278,7 @@ export function PipelineBoardPage() {
                   ) : (
                     stageLeads.map((lead: Lead) => {
                       const isDragging = draggingLeadId === lead.id;
+                      const { email, phone } = getLeadContactChannels(lead);
                       return (
                         <Card
                           key={lead.id}
@@ -291,9 +293,9 @@ export function PipelineBoardPage() {
                             <div className="mb-2 flex items-start justify-between">
                               <div>
                                 <Link to={`/leads/${lead.id}`} className="font-medium text-slate-900 dark:text-slate-100 hover:text-primary hover:underline">
-                                  {lead.contact_name}
+                                  {lead.contact_name || lead.business_name || 'Unnamed lead'}
                                 </Link>
-                                {lead.business_name && (
+                                {lead.business_name && lead.contact_name && (
                                   <div className="flex items-center mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                                     <Building2 className="mr-1 h-3 w-3" />
                                     <span className="truncate max-w-[140px]">{lead.business_name}</span>
@@ -306,6 +308,7 @@ export function PipelineBoardPage() {
                                     ${Number(lead.deal_value).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                                   </span>
                                 )}
+                                {lead.status === 'opted_out' && <span className="text-xs font-medium">Opted out</span>}
                                 {lead.status === 'paused' && (
                                   <span className="rounded bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
                                     PAUSED
@@ -315,16 +318,17 @@ export function PipelineBoardPage() {
                             </div>
                             
                             <div className="mt-3 flex flex-col space-y-1 text-xs text-slate-500 dark:text-slate-400">
-                              {lead.email && (
+                              {!email && !phone && <span>Missing contact details</span>}
+                              {email && (
                                 <div className="flex items-center">
                                   <Mail className="mr-1.5 h-3 w-3" />
-                                  <span className="truncate">{lead.email}</span>
+                                  <span className="truncate">{email}</span>
                                 </div>
                               )}
-                              {lead.phone && (
+                              {phone && (
                                 <div className="flex items-center">
                                   <Phone className="mr-1.5 h-3 w-3" />
-                                  <span>{lead.phone}</span>
+                                  <span>{phone}</span>
                                 </div>
                               )}
                             </div>
