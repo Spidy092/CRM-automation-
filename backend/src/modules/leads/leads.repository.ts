@@ -121,7 +121,8 @@ function buildLeadFilterClauses(
       WHERE trim(value) ~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
         AND trim(value) NOT ILIKE '%.local')`;
     const hasPhone = `EXISTS (SELECT 1 FROM unnest(ARRAY[phone] || additional_phones) AS contact(value)
-      WHERE trim(value) ~ '^[+]?[0-9]{6,15}$' AND trim(value) !~ '^[+]0[0-9]{9,}$')`;
+      CROSS JOIN LATERAL (SELECT regexp_replace(value, '[[:space:]().-]', '', 'g') AS digits) AS normalized
+      WHERE digits ~ '^[+]?[0-9]{6,15}$' AND digits !~ '^[+]0[0-9]{9,}$')`;
     const channelConditions = {
       email_only: `${hasEmail} AND NOT ${hasPhone}`,
       phone_only: `NOT ${hasEmail} AND ${hasPhone}`,

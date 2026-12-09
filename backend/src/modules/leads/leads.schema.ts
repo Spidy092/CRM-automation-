@@ -51,6 +51,7 @@ export const importLeadOptionsSchema = z.object({
   pipeline_stage_id: z.string().uuid().optional(),
   duplicate_mode: z.enum(['update', 'skip']).optional(),
   preview: z.enum(['true', 'false']).optional(),
+  trigger_stage_automation: z.enum(['true', 'false']).optional(),
 });
 
 export const updateLeadSchema = baseLeadSchema.partial().extend({

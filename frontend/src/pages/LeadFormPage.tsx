@@ -242,9 +242,10 @@ export function LeadFormPage() {
   ) => {
     const { name, value, type } = e.target;
     if (name === 'phone') setWhatsAppOptInChange(undefined);
+    const contactField = name === 'contact_name' || name === 'email' || name === 'phone';
     setFormData((prev) => ({
       ...prev,
-      [name]: value === '' ? null : (type === 'number' && value ? Number(value) : value),
+      [name]: value === '' && !contactField ? null : (type === 'number' && value ? Number(value) : value),
     }));
   };
 

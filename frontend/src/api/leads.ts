@@ -230,12 +230,13 @@ export function useImportLeads() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ file, source, stageId, duplicateMode, preview }: {
+    mutationFn: async ({ file, source, stageId, duplicateMode, preview, triggerStageAutomation }: {
       file: File;
       source: string;
       stageId?: string;
       duplicateMode?: 'update' | 'skip';
       preview?: boolean;
+      triggerStageAutomation?: boolean;
     }) => {
       const formData = new FormData();
       formData.append('file', file);
@@ -243,6 +244,7 @@ export function useImportLeads() {
       if (stageId) formData.append('pipeline_stage_id', stageId);
       if (duplicateMode) formData.append('duplicate_mode', duplicateMode);
       if (preview) formData.append('preview', 'true');
+      if (triggerStageAutomation) formData.append('trigger_stage_automation', 'true');
 
       const response = await apiClient.post<ApiResponse<ImportSummary>>('/leads/import', formData, {
         headers: {

@@ -1,3 +1,4 @@
+import { getApiErrorMessage } from '@/lib/apiError';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from './client';
 import type { ApiResponse } from './client';
@@ -148,12 +149,31 @@ export function useBulkMoveLead() {
 
   return useMutation({
     mutationFn: async ({ leadIds, stageId, transfer }: { leadIds: string[]; stageId: string; transfer?: boolean }): Promise<BulkMoveResult> => {
-      const response = await apiClient.post<ApiResponse<BulkMoveResult>>('/pipelines/bulk-move-leads', {
-        lead_ids: leadIds,
-        stage_id: stageId,
-        transfer,
-      });
-      return response.data.data;
+      const result: BulkMoveResult = { succeeded: [], unchanged: [], failed: [] };
+      const batchSize = 25;
+      for (let offset = 0; offset < leadIds.length; offset += batchSize) {
+        const batch = leadIds.slice(offset, offset + batchSize);
+        try {
+          const response = await apiClient.post<ApiResponse<BulkMoveResult>>('/pipelines/bulk-move-leads', {
+            lead_ids: batch,
+            stage_id: stageId,
+            transfer,
+          });
+          result.succeeded.push(...response.data.data.succeeded);
+          result.unchanged.push(...response.data.data.unchanged);
+          result.failed.push(...response.data.data.failed);
+        } catch (error) {
+          const message = getApiErrorMessage(error, 'The server did not confirm this batch.');
+          result.failed.push(...batch.map((leadId) => ({
+            leadId, error: `${message} Check the destination or retry to confirm the result.`,
+          })));
+          for (const leadId of leadIds.slice(offset + batchSize)) {
+            result.failed.push({ leadId, error: 'This lead was not attempted. Retry to move it.' });
+          }
+          break;
+        }
+      }
+      return result;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['leads'] });

@@ -124,6 +124,7 @@ export function LeadsPage() {
 
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const selectionRevision = useRef(0);
   const [bulkClassification, setBulkClassification] = useState<'hot' | 'warm' | 'cold' | ''>('');
 
   const updateParam = (key: string, value: string) => {
@@ -524,9 +525,12 @@ export function LeadsPage() {
 
   const handleSelectMatching = async (): Promise<void> => {
     const context = selectionContext.current;
+    const revision = selectionRevision.current;
     try {
       const ids = await selectMatchingLeads.mutateAsync(apiFilters);
-      if (context === selectionContext.current) setSelected(new Set(ids));
+      if (context === selectionContext.current && revision === selectionRevision.current) {
+        setSelected(new Set(ids));
+      }
     } catch (error) {
       showToast(getApiErrorMessage(error, 'Could not select all matching leads.'), 'error');
     }
@@ -534,6 +538,7 @@ export function LeadsPage() {
 
   /** Selection is page-scoped: toggling only adds or clears the rows on screen. */
   function toggleAll() {
+    selectionRevision.current++;
     setSelected((prev) => {
       const next = new Set(prev);
       leads.forEach((l) => (allSelected ? next.delete(l.id) : next.add(l.id)));
@@ -542,6 +547,7 @@ export function LeadsPage() {
   }
 
   function toggleOne(id: string) {
+    selectionRevision.current++;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -991,7 +997,7 @@ export function LeadsPage() {
                 </div>
               )}
 
-              <Button variant="ghost" size="icon" className="ml-auto h-7 w-7" onClick={() => setSelected(new Set())}>
+              <Button variant="ghost" size="icon" className="ml-auto h-7 w-7" onClick={() => { selectionRevision.current++; setSelected(new Set()); }}>
                 <X className="h-4 w-4" />
               </Button>
             </div>

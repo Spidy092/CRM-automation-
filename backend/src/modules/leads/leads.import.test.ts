@@ -1,6 +1,11 @@
 import * as XLSX from 'xlsx';
 
 jest.mock('../../workers/queue');
+jest.mock('../../shared/events/leadStageEvent');
+jest.mock('../pipeline/pipeline.repository');
+jest.mock('../../shared/utils/db', () => ({
+  withTransaction: async (callback: (client: object) => Promise<unknown>) => callback({}),
+}));
 jest.mock('./leads.repository', () => ({
   findExistingForDedup: jest.fn(),
   findCrossSourceImportMatches: jest.fn(),
@@ -29,6 +34,8 @@ import {
 import { validateCustomFieldValues } from '../custom-fields/customFields.service';
 import { findActiveDefinitions } from '../custom-fields/customFields.repository';
 import { enqueueScoringCalculate } from '../../workers/queue';
+import { persistLeadStageEvent } from '../../shared/events/leadStageEvent';
+import { findStageById } from '../pipeline/pipeline.repository';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -106,6 +113,61 @@ describe('parseFile', () => {
 });
 
 describe('importLeads', () => {
+  it('forgets replaced phone identities in an update preview', async () => {
+    const csv =
+      'business_name,contact_name,phone,email,industry,location\n' +
+      'Acme,,+15551234567,a@example.com,Tech,NYC\n' +
+      'Acme,,+15551234568,a@example.com,Tech,NYC\n' +
+      'Beta,,+15551234567,b@example.com,Tech,LA\n';
+    jest.mocked(findExistingForDedup).mockResolvedValue(null);
+    const result = await importLeads(
+      Buffer.from(csv),
+      'leads.csv',
+      'manual',
+      { id: 'admin' },
+      {
+        preview: 'true',
+        duplicate_mode: 'update',
+      },
+    );
+    expect(result).toMatchObject({ created: 2, updated: 1, failed: 0 });
+  });
+
+  it('persists initial stage enrollment in the insert transaction only when selected', async () => {
+    const csv = Buffer.from(
+      'business_name,contact_name,phone,email,industry,location\nAcme,,,,Tech,NYC\n',
+    );
+    (findStageById as jest.Mock).mockResolvedValue({ id: 'stage', pipeline_id: 'pipeline' });
+    jest.mocked(findExistingForDedup).mockResolvedValue(null);
+    (insertLead as jest.Mock).mockResolvedValue({ id: 'lead' });
+    const options = { pipeline_stage_id: 'stage' };
+
+    await importLeads(csv, 'leads.csv', 'manual', { id: 'admin' }, { ...options, preview: 'true' });
+    await importLeads(csv, 'leads.csv', 'manual', { id: 'admin' }, options);
+    expect(persistLeadStageEvent).not.toHaveBeenCalled();
+
+    const result = await importLeads(
+      csv,
+      'leads.csv',
+      'manual',
+      { id: 'admin' },
+      {
+        ...options,
+        trigger_stage_automation: 'true',
+      },
+    );
+    expect(result).toMatchObject({ created: 1, failed: 0 });
+    expect(persistLeadStageEvent).toHaveBeenCalledWith(
+      'lead',
+      {
+        fromStageId: null,
+        toStageId: 'stage',
+        pipelineId: 'pipeline',
+      },
+      (insertLead as jest.Mock).mock.calls.at(-1)?.[1],
+    );
+  });
+
   it('previews lead rows with missing contacts and skips repeated identities without writing', async () => {
     const csv =
       'business_name,contact_name,phone,email,industry,location\n' +
