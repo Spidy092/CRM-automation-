@@ -3,7 +3,7 @@
  *
  * Used when SendGrid is not configured or fails. Credentials shape:
  *   { host: string, port: number, secure?: boolean, user: string, pass: string,
- *     fromEmail: string, fromName?: string }
+ *     fromEmail: string, replyToEmail?: string, fromName?: string }
  *
  * Vendor docs: https://nodemailer.com/about/
  */
@@ -15,6 +15,7 @@ import { AppError } from '../../../shared/middleware/errorHandler';
 import { findByName, findCredentialsById } from '../integrations.repository';
 import { logger } from '../../../shared/utils/logger';
 import { emailHtmlToText } from '../emailContent';
+import { replyToEmailSchema } from '../integrations.schema';
 
 export const SMTP_PROVIDER_NAME = 'smtp';
 
@@ -34,6 +35,7 @@ export const smtpCredentialsSchema = z
     user: z.string().min(1, 'user is required'),
     pass: z.string().min(1, 'pass is required'),
     fromEmail: z.string().email('fromEmail must be a valid email'),
+    replyToEmail: replyToEmailSchema,
     fromName: z.string().max(120).optional(),
     gmailReplyMailbox: z.string().email().optional(),
     gmailClientId: z.string().max(256).optional(),
@@ -138,6 +140,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SmtpResult> {
         ? `"${effectiveFromName}" <${effectiveFromEmail}>`
         : effectiveFromEmail,
       to: input.to,
+      ...(input.campaignId && creds.replyToEmail ? { replyTo: creds.replyToEmail } : {}),
       subject: input.subject,
       text: input.textBody ?? emailHtmlToText(input.htmlBody),
       html: input.htmlBody,

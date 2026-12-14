@@ -369,6 +369,37 @@ describe('IntegrationSetupWizard', () => {
     });
   });
 
+  it.each(['smtp', 'sendgrid'])('saves the %s sender and reply address independently', async (name) => {
+    const integration = { ...sheetsIntegration, name, is_enabled: true, last_test_status: 'ok' };
+    const mutateAsync = vi.fn().mockResolvedValue({});
+    setupUpdateMutationMock(mutateAsync);
+
+    renderWithProviders(
+      <IntegrationSetupWizard open={true} onOpenChange={vi.fn()} integration={integration} />,
+    );
+    fireEvent.change(screen.getByLabelText('From Email'), {
+      target: { value: 'campaigns@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Reply-To Email'), {
+      target: { value: 'sales@example.org' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
+    await screen.findByText('Connection successful');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+
+    await waitFor(() => {
+      expect(mutateAsync).toHaveBeenCalledWith({
+        id: integration.id,
+        input: {
+          is_enabled: true,
+          credentials: { fromEmail: 'campaigns@example.com', replyToEmail: 'sales@example.org' },
+        },
+      });
+    });
+  });
+
   it('calls onOpenChange(false) when the close button is clicked', () => {
     const onOpenChange = vi.fn();
 

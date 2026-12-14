@@ -78,6 +78,12 @@ describe('sendgrid loadCredentials', () => {
     primeValidCreds();
     await expect(loadCredentials()).resolves.toMatchObject({ fromEmail: 'a@b.com' });
   });
+
+  it('rejects an invalid Reply-To address', async () => {
+    await expect(loadCredentials({ ...VALID, replyToEmail: 'invalid' })).rejects.toMatchObject({
+      statusCode: 422,
+    });
+  });
 });
 
 describe('sendgrid sendEmail', () => {
@@ -94,6 +100,25 @@ describe('sendgrid sendEmail', () => {
 
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.externalId).toBe('x');
+    expect(JSON.parse(mockLoggedFetch.mock.calls[0][1].body)).not.toHaveProperty('reply_to');
+  });
+
+  it.each(['sales@example.org', ''])('uses the campaign Reply-To setting %j', async (replyToEmail) => {
+    primeValidCreds();
+    mockDecrypt.mockReturnValue({ ...VALID, replyToEmail });
+    mockLoggedFetch.mockResolvedValue({ ok: true, status: 202, latencyMs: 10 });
+
+    await sendEmail({
+      leadId: 'l1',
+      campaignId: 'c1',
+      to: 'dest@example.com',
+      subject: 'Hi',
+      htmlBody: '<p>Hi</p>',
+    });
+
+    const payload = JSON.parse(mockLoggedFetch.mock.calls[0][1].body);
+    expect(payload.from.email).toBe(VALID.fromEmail);
+    expect(payload.reply_to).toEqual(replyToEmail ? { email: replyToEmail } : undefined);
   });
 
   it('sends the portfolio button in HTML and its URL in plain text', async () => {

@@ -7,13 +7,14 @@ import { findCredentialsById } from '../integrations.repository';
 import { loggedFetch, type ConnectorResult } from '../connector.base';
 import { logger } from '../../../shared/utils/logger';
 import { emailHtmlToText } from '../emailContent';
+import { replyToEmailSchema } from '../integrations.schema';
 
 /**
  * SendGrid v3 Mail Send connector.
  *
  * Auth: Bearer API key (sg. ...) in `Authorization` header.
  * Credentials shape:
- *   { apiKey: string, fromEmail: string, fromName?: string }
+ *   { apiKey: string, fromEmail: string, replyToEmail?: string, fromName?: string }
  *
  * Vendor docs (verified 2026-06):
  *   Send mail: POST https://api.sendgrid.com/v3/mail/send
@@ -33,6 +34,7 @@ export const sendgridCredentialsSchema = z
       .string()
       .regex(/^SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}$/, 'apiKey must look like SG.xxxxx'),
     fromEmail: z.string().email('fromEmail must be a valid email'),
+    replyToEmail: replyToEmailSchema,
     fromName: z.string().max(120).optional(),
   })
   .strict();
@@ -138,6 +140,7 @@ export async function sendEmail(input: SendEmailInput): Promise<ConnectorResult<
       },
     ],
     from: { email: input.fromEmail ?? creds.fromEmail, name: input.fromName ?? creds.fromName },
+    ...(input.campaignId && creds.replyToEmail ? { reply_to: { email: creds.replyToEmail } } : {}),
     subject: input.subject,
     content: [
       { type: 'text/plain', value: input.textBody ?? emailHtmlToText(input.htmlBody) },

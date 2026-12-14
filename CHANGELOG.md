@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.1.0] - 2026-12-14
+
+### Added
+- Configure a separate Reply-To address for SMTP and SendGrid campaign emails in integration settings.
+
 ## [0.8.0.0] - 2026-10-21
 
 ### Added

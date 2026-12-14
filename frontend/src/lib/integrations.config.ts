@@ -7,6 +7,13 @@ export interface FieldDef {
   helpText?: string;
 }
 
+const replyToEmailField: FieldDef = {
+  key: 'replyToEmail',
+  label: 'Reply-To Email',
+  placeholder: 'sales@example.com',
+  helpText: 'Optional address for campaign replies. By default, replies go to the From Email.',
+};
+
 export const CREDENTIAL_FIELDS: Record<string, FieldDef[]> = {
   whatsapp: [
     { key: 'phoneNumberId', label: 'Phone Number ID', placeholder: '12345678901234' },
@@ -25,6 +32,7 @@ export const CREDENTIAL_FIELDS: Record<string, FieldDef[]> = {
     { key: 'apiKey', label: 'API Key', type: 'password', placeholder: 'SG.xxxxx' },
     { key: 'fromEmail', label: 'From Email', placeholder: 'outreach@example.com' },
     { key: 'fromName', label: 'From Name', placeholder: 'My Company' },
+    replyToEmailField,
   ],
   smtp: [
     { key: 'host', label: 'SMTP Host', placeholder: 'smtp.example.com' },
@@ -33,6 +41,7 @@ export const CREDENTIAL_FIELDS: Record<string, FieldDef[]> = {
     { key: 'pass', label: 'Password', type: 'password' },
     { key: 'fromEmail', label: 'From Email', placeholder: 'outreach@example.com' },
     { key: 'fromName', label: 'From Name', placeholder: 'My Company' },
+    replyToEmailField,
     { key: 'gmailReplyMailbox', label: 'Gmail reply mailbox', helpText: 'Optional. Gmail account that receives campaign replies.' },
     { key: 'gmailClientId', label: 'Google OAuth client ID' },
     { key: 'gmailClientSecret', label: 'Google OAuth client secret', type: 'password' },
