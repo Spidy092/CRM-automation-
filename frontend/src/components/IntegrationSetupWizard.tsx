@@ -62,7 +62,12 @@ function normalizeCredentials(
 
   for (const field of fields) {
     const raw = values[field.key];
-    if (raw === undefined || raw === '') continue;
+    if (raw === undefined) continue;
+    if (field.key === 'replyToEmail') {
+      credentials[field.key] = String(raw).trim();
+      continue;
+    }
+    if (raw === '') continue;
 
     if (field.type === 'boolean') {
       credentials[field.key] = Boolean(raw);
@@ -394,7 +399,7 @@ export function IntegrationSetupWizard({
 
         {hasExistingCredentials && (
           <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-700">
-            <strong>Note:</strong> Credentials are already configured. Only fill in fields you want to update — empty fields will keep existing values.
+            <strong>Note:</strong> Credentials are already configured. Only edit the fields you want to update.
           </div>
         )}
 
@@ -452,6 +457,17 @@ export function IntegrationSetupWizard({
                 onChange={(e) => handleValueChange(field.key, e.target.value)}
                 className="h-10 text-sm"
               />
+              {field.key === 'replyToEmail' && hasExistingCredentials && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={values[field.key] === ''}
+                  onClick={() => handleValueChange(field.key, '')}
+                >
+                  Use From Email for replies
+                </Button>
+              )}
             </div>
           );
         })}

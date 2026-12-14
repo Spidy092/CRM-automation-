@@ -125,6 +125,25 @@ describe('smtp sendEmail', () => {
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.externalId).toBe('id@host');
     expect(mockSendMail).toHaveBeenCalledTimes(1);
+    expect(mockSendMail.mock.calls[0][0]).not.toHaveProperty('replyTo');
+  });
+
+  it('uses the configured Reply-To independently of From', async () => {
+    primeValidCreds();
+    mockDecrypt.mockReturnValue({ ...VALID, replyToEmail: 'sales@example.org' });
+    mockSendMail.mockResolvedValue({ messageId: 'id@host' });
+
+    await sendEmail({
+      leadId: 'l1',
+      campaignId: 'c1',
+      to: 'dest@example.com',
+      subject: 'Hi',
+      htmlBody: '<p>Hi</p>',
+    });
+
+    expect(mockSendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ from: '"X" <a@b.com>', replyTo: 'sales@example.org' }),
+    );
   });
 
   it('sends the portfolio button in HTML and its URL in plain text', async () => {

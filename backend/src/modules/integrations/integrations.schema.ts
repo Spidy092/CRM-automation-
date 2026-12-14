@@ -4,6 +4,8 @@ export const integrationIdParamSchema = z.object({
   id: z.string().uuid('Integration id must be a valid UUID'),
 });
 
+export const replyToEmailSchema = z.string().trim().email().or(z.literal('')).optional();
+
 /**
  * Each vendor has its own credential shape. We accept any non-empty object
  * here and let the connector (added in Sprint 3b — S3-07/08/09) validate
@@ -13,6 +15,10 @@ export const integrationCredentialsSchema = z
   .record(z.unknown())
   .refine((obj) => Object.keys(obj).length > 0, {
     message: 'credentials object must contain at least one field',
+  })
+  .refine((obj) => replyToEmailSchema.safeParse(obj.replyToEmail).success, {
+    message: 'Reply-To Email must be a valid email address or empty',
+    path: ['replyToEmail'],
   });
 
 export const updateIntegrationSchema = z
