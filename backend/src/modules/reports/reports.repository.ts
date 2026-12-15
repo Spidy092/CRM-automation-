@@ -305,11 +305,15 @@ export async function findOutreachReport(
   const conditions: string[] = [];
   if (filters.startDate) {
     dateParams.push(filters.startDate);
-    conditions.push(`COALESCE(ol.sent_at, ol.created_at) >= $${leadParams.length + dateParams.length}`);
+    conditions.push(
+      `COALESCE(ol.sent_at, ol.created_at) >= $${leadParams.length + dateParams.length}`,
+    );
   }
   if (filters.endDate) {
     dateParams.push(`${filters.endDate}T23:59:59.999Z`);
-    conditions.push(`COALESCE(ol.sent_at, ol.created_at) <= $${leadParams.length + dateParams.length}`);
+    conditions.push(
+      `COALESCE(ol.sent_at, ol.created_at) <= $${leadParams.length + dateParams.length}`,
+    );
   }
   const dateClause = conditions.length > 0 ? ` AND ${conditions.join(' AND ')}` : '';
   const params = [...leadParams, ...dateParams];

@@ -341,12 +341,25 @@ async function captureFormLead(
   }
 
   const contactName = leadData.contact_name || leadData.name || data.name || data.contact_name;
-  const contactFields = new Set(['company', 'business_name', 'contact_name', 'name', 'phone', 'email', 'website', 'industry', 'location']);
-  const notes = form.fields.flatMap((field) => {
-    const value = data[field.name];
-    if (contactFields.has(field.leadField || field.name) || value == null || value === '') return [];
-    return [`${field.label}: ${Array.isArray(value) ? value.join(', ') : String(value)}`];
-  }).join('\n');
+  const contactFields = new Set([
+    'company',
+    'business_name',
+    'contact_name',
+    'name',
+    'phone',
+    'email',
+    'website',
+    'industry',
+    'location',
+  ]);
+  const notes = form.fields
+    .flatMap((field) => {
+      const value = data[field.name];
+      if (contactFields.has(field.leadField || field.name) || value == null || value === '')
+        return [];
+      return [`${field.label}: ${Array.isArray(value) ? value.join(', ') : String(value)}`];
+    })
+    .join('\n');
 
   const input = {
     business_name: String(

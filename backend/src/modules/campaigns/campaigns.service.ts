@@ -83,7 +83,9 @@ export async function getAllCampaigns(filter?: { pipeline_id?: string }): Promis
   return findCampaigns(filter);
 }
 
-export async function getCampaignById(id: string): Promise<Campaign & { created_by_name: string | null }> {
+export async function getCampaignById(
+  id: string,
+): Promise<Campaign & { created_by_name: string | null }> {
   const campaign = await findCampaignById(id);
   if (!campaign) {
     throw new AppError('Campaign not found', 404);
