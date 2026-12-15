@@ -1,5 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../../shared/middleware/errorHandler';
+import {
+  cancelLaunchSchedule,
+  getLaunchSchedule,
+  scheduleLaunch,
+} from './campaigns.launchSchedule.service';
 import { sendSuccess } from '../../shared/utils/response';
 import {
   getCampaignEnrollmentOptions,
@@ -28,6 +33,7 @@ import {
   campaignLeadParamSchema,
   operationsSummaryQuerySchema,
   scheduleQuerySchema,
+  scheduleCampaignLaunchSchema,
   activityQuerySchema,
   enrollmentsQuerySchema,
   pauseEnrollmentSchema,
@@ -140,6 +146,23 @@ export async function launchCampaignHandler(
   } catch (err) {
     next(err);
   }
+}
+
+export async function getLaunchScheduleHandler(req: Request, res: Response): Promise<void> {
+  const { id } = campaignIdParamSchema.parse(req.params);
+  sendSuccess(res, await getLaunchSchedule(id));
+}
+
+export async function createLaunchScheduleHandler(req: Request, res: Response): Promise<void> {
+  const { id } = campaignIdParamSchema.parse(req.params);
+  const { launchAt } = scheduleCampaignLaunchSchema.parse(req.body);
+  sendSuccess(res, await scheduleLaunch(id, actorFromReq(req).id, launchAt), 202);
+}
+
+export async function cancelLaunchScheduleHandler(req: Request, res: Response): Promise<void> {
+  const { id } = campaignIdParamSchema.parse(req.params);
+  await cancelLaunchSchedule(id);
+  sendSuccess(res, null);
 }
 
 export async function pauseCampaignHandler(

@@ -6,6 +6,7 @@ const config: Config = {
   setupFilesAfterEnv: ['<rootDir>/../jest.setup.ts'],
   testMatch: ['**/*.test.ts', '**/*.spec.ts'],
   testPathIgnorePatterns: [
+    String.raw`campaignLaunch\.worker\.integration\.test\.ts$`,
     'campaigns\\.durable\\.integration\\.test\\.ts$',
     'migrations\\.chain\\.integration\\.test\\.ts$',
   ],

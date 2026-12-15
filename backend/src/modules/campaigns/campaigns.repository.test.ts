@@ -216,12 +216,16 @@ describe('campaigns.repository', () => {
     it('sets status to active and launched_at', async () => {
       const row = { id: 'c1', status: 'active' };
       mockPoolQuery.mockResolvedValueOnce(mockQueryResult([row]));
-      await expect(launchCampaign('c1')).resolves.toEqual(row);
+      await expect(launchCampaign('c1', 'draft')).resolves.toEqual(row);
+      expect(mockPoolQuery).toHaveBeenCalledWith(expect.stringContaining('status = $2'), [
+        'c1',
+        'draft',
+      ]);
     });
 
-    it('throws 404 when not found', async () => {
+    it('rejects the launch if the campaign no longer has the expected status', async () => {
       mockPoolQuery.mockResolvedValueOnce(mockQueryResult([]));
-      await expect(launchCampaign('missing')).rejects.toMatchObject({ statusCode: 404 });
+      await expect(launchCampaign('c1', 'draft')).rejects.toMatchObject({ statusCode: 409 });
     });
   });
 

@@ -284,13 +284,18 @@ export async function deleteCampaign(id: string): Promise<void> {
   ]);
 }
 
-export async function launchCampaign(id: string): Promise<Campaign> {
+export async function launchCampaign(
+  id: string,
+  expectedStatus: Campaign['status'],
+): Promise<Campaign> {
   const result = await pool.query<Campaign>(
-    `UPDATE campaigns SET status = 'active', launched_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING *`,
-    [id],
+    `UPDATE campaigns SET status = 'active', launched_at = NOW()
+     WHERE id = $1 AND status = $2 AND deleted_at IS NULL RETURNING *`,
+    [id, expectedStatus],
   );
   const row = result.rows[0];
-  if (!row) throw new AppError('Campaign not found', 404);
+  if (!row)
+    throw new AppError('Campaign changed before launch. Refresh and check its status.', 409);
   return row;
 }
 

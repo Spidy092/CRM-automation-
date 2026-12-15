@@ -379,7 +379,11 @@ export async function getCampaignAutomationPreview(id: string): Promise<Automati
   return buildAutomationPreview(campaign, false);
 }
 
-export async function launchCampaignById(id: string, actor: Actor): Promise<LaunchCampaignResult> {
+export async function launchCampaignById(
+  id: string,
+  actor: Actor,
+  options: { draftOnly?: boolean } = {},
+): Promise<LaunchCampaignResult> {
   const existing = await findCampaignById(id);
   if (!existing) {
     throw new AppError('Campaign not found', 404);
@@ -389,6 +393,9 @@ export async function launchCampaignById(id: string, actor: Actor): Promise<Laun
     throw new AppError('Campaign can only be launched from draft or paused status', 400);
   }
 
+  if (options.draftOnly && existing.status !== 'draft') {
+    throw new AppError('Scheduled launch requires a draft campaign.', 409);
+  }
   // AI brief approval is required before launch ONLY if AI is enabled, unless the campaign is explicitly
   // configured as fully supervised with no confidence threshold (manual override).
   const canLaunchWithoutBrief =
@@ -411,7 +418,7 @@ export async function launchCampaignById(id: string, actor: Actor): Promise<Laun
     throw new ValidationError(`Campaign is not ready to launch. ${readinessIssues.join(' ')}`);
   }
 
-  const launched = await launchCampaign(id);
+  const launched = await launchCampaign(id, existing.status);
   const durable = isCampaignOperationsV2Enabled();
   // addLeads enrolls every eligible lead. First-step scheduling has a single
   // owner per path: the legacy loop below, or the durable intents created by

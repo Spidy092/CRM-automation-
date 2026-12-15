@@ -302,6 +302,40 @@ export function useLaunchCampaign() {
   });
 }
 
+export interface CampaignLaunchSchedule {
+  launchAt: string;
+  status: 'scheduled' | 'running' | 'completed' | 'failed';
+  failureReason?: string;
+}
+
+export function useCampaignLaunchSchedule(id: string) {
+  return useQuery({
+    queryKey: ['campaigns', id, 'launch-schedule'],
+    queryFn: async (): Promise<CampaignLaunchSchedule | null> => {
+      const response = await apiClient.get<ApiResponse<CampaignLaunchSchedule | null>>(
+        `/campaigns/${id}/launch-schedule`,
+      );
+      return response.data.data ?? null;
+    },
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'scheduled' || status === 'running' ? 15_000 : false;
+    },
+  });
+}
+
+export function useChangeCampaignLaunchSchedule(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (launchAt: string | null): Promise<void> => {
+      const path = `/campaigns/${id}/launch-schedule`;
+      if (launchAt) await apiClient.post(path, { launchAt });
+      else await apiClient.delete(path);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['campaigns', id] }),
+  });
+}
+
 export interface PauseOperationsResult {
   frozen: number;
   inFlight: number | null;

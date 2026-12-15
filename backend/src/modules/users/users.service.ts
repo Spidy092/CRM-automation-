@@ -62,6 +62,11 @@ export async function getEligibleRecipientForUpdate(
   return user;
 }
 
+export async function getActiveUserRole(id: string): Promise<UserRole | null> {
+  const user = await usersRepository.findUserById(id);
+  return user?.is_active ? user.role : null;
+}
+
 /** Resolve only the display name for records that expose a creator. */
 export async function getUserDisplayName(id: string): Promise<string | null> {
   return (await usersRepository.findUserById(id))?.name ?? null;

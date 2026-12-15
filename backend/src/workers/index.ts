@@ -6,6 +6,7 @@ import { logger } from '../shared/utils/logger';
 import { redis } from '../shared/utils/redis';
 import { startScoringWorker } from './scoring.worker';
 import { startAssignmentWorker } from './assignment.worker';
+import { startCampaignLaunchWorker } from './campaignLaunch.worker';
 import { startOutreachWorker } from './outreach.worker';
 import { startReportExportWorker } from './reportExport.worker';
 import { startScraperWorker } from './scraper.worker';
@@ -68,6 +69,7 @@ async function startWorkers(): Promise<void> {
   const scoring = startScoringWorker();
   const assignment = startAssignmentWorker();
   const outreach = startOutreachWorker();
+  const campaignLaunch = startCampaignLaunchWorker();
   const reportExport = startReportExportWorker();
   const scraper = startScraperWorker();
   try {
@@ -101,6 +103,7 @@ async function startWorkers(): Promise<void> {
       'scoring',
       'assignment',
       'outreach',
+      'campaign-launch',
       'reports',
       'scraper',
       'lead-events',
@@ -119,6 +122,7 @@ async function startWorkers(): Promise<void> {
   void scoring;
   void assignment;
   void outreach;
+  void campaignLaunch;
   void reportExport;
   void scraper;
   void events;

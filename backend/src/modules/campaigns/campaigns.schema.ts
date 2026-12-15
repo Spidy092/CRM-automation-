@@ -115,6 +115,12 @@ export const campaignIdParamSchema = z.object({
   id: z.string().uuid('Campaign id must be a valid UUID'),
 });
 
+export const scheduleCampaignLaunchSchema = z
+  .object({
+    launchAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+
 export const campaignLeadParamSchema = z.object({
   id: z.string().uuid('Campaign id must be a valid UUID'),
   leadId: z.string().uuid('Lead id must be a valid UUID'),
