@@ -80,7 +80,7 @@ export function Layout() {
   }, {});
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-950 dark:text-slate-50">
+    <div className="fixed inset-0 flex overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-950 dark:text-slate-50">
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-transform duration-200 ease-out lg:static lg:translate-x-0',
@@ -107,7 +107,7 @@ export function Layout() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
+        <nav className="min-h-0 flex-1 overflow-y-auto overscroll-y-none px-3 py-4">
           {Object.entries(grouped).map(([group, items]) => (
             <div key={group} className="mb-5 last:mb-0">
               <p className="px-3 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{group}</p>
@@ -192,7 +192,7 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto px-4 py-5 md:px-6 lg:px-8">
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-none px-4 py-5 md:px-6 lg:px-8">
           <div className="mx-auto w-full max-w-7xl">
             <Outlet />
           </div>
