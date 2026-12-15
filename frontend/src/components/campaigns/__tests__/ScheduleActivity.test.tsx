@@ -165,20 +165,20 @@ describe('ActivityFeed', () => {
       const cursor = (config?.params as { cursor?: string } | undefined)?.cursor;
       return { data: {
         success: true,
-        data: [{ id: cursor ?? 'new', kind: 'operator', status: cursor ? 'Older event' : 'Newer event',
+        data: [{ id: cursor ?? 'new', kind: 'operator', status: cursor ? 'campaign.created' : 'campaign.updated',
           createdAt: '2026-10-13T10:00:00.000Z' }],
         meta: { hasMore: !cursor, nextCursor: cursor ? null : 'older-cursor' },
       } };
     });
     renderWithProviders(<ActivityFeed campaignId="camp-1" />);
-    expect(await screen.findByText('Newer event')).toBeInTheDocument();
+    expect(await screen.findByText('Campaign updated')).toBeInTheDocument();
     expect(apiClient.get).toHaveBeenCalledWith('/campaigns/camp-1/activity', { params: { limit: 10 } });
     fireEvent.click(screen.getByRole('button', { name: 'Next activity page' }));
-    expect(await screen.findByText('Older event')).toBeInTheDocument();
-    expect(screen.queryByText('Newer event')).not.toBeInTheDocument();
+    expect(await screen.findByText('Campaign created')).toBeInTheDocument();
+    expect(screen.queryByText('Campaign updated')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next activity page' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Previous activity page' }));
-    expect(await screen.findByText('Newer event')).toBeInTheDocument();
+    expect(await screen.findByText('Campaign updated')).toBeInTheDocument();
   });
 
   it('shows an empty state before any activity', async () => {
