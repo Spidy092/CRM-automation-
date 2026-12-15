@@ -412,7 +412,7 @@ describe('dispatchOutbound — email', () => {
     );
   });
 
-  it('passes attachments through to the SMTP fallback', async () => {
+  it('passes attachments and the Quick Response reply preference through both email providers', async () => {
     (sendgrid.sendEmail as jest.Mock<any>).mockResolvedValue({
       ok: false,
       error: 'SendGrid integration not configured',
@@ -425,12 +425,17 @@ describe('dispatchOutbound — email', () => {
     });
     await dispatchOutbound({
       ...baseInput,
+      campaignId: null,
       channel: 'email',
       destination: 'test@example.com',
+      useConfiguredReplyTo: true,
       attachments: [attachment],
     });
+    expect(sendgrid.sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ useConfiguredReplyTo: true }),
+    );
     expect(smtp.sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ attachments: [attachment] }),
+      expect.objectContaining({ attachments: [attachment], useConfiguredReplyTo: true }),
     );
   });
 });

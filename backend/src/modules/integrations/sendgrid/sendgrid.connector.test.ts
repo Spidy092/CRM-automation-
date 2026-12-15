@@ -103,14 +103,19 @@ describe('sendgrid sendEmail', () => {
     expect(JSON.parse(mockLoggedFetch.mock.calls[0][1].body)).not.toHaveProperty('reply_to');
   });
 
-  it.each(['sales@example.org', ''])('uses the campaign Reply-To setting %j', async (replyToEmail) => {
+  it.each([
+    { replyToEmail: 'sales@example.org', campaignId: 'c1', useConfiguredReplyTo: undefined },
+    { replyToEmail: 'sales@example.org', campaignId: null, useConfiguredReplyTo: true },
+    { replyToEmail: '', campaignId: 'c1', useConfiguredReplyTo: undefined },
+    { replyToEmail: undefined, campaignId: null, useConfiguredReplyTo: true },
+  ])('uses the outreach Reply-To setting %j', async ({ replyToEmail, ...outreach }) => {
     primeValidCreds();
     mockDecrypt.mockReturnValue({ ...VALID, replyToEmail });
     mockLoggedFetch.mockResolvedValue({ ok: true, status: 202, latencyMs: 10 });
 
     await sendEmail({
       leadId: 'l1',
-      campaignId: 'c1',
+      ...outreach,
       to: 'dest@example.com',
       subject: 'Hi',
       htmlBody: '<p>Hi</p>',

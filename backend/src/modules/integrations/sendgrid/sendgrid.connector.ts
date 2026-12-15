@@ -57,6 +57,7 @@ export interface SendEmailInput {
   textBody?: string;
   fromEmail?: string;
   fromName?: string;
+  useConfiguredReplyTo?: boolean;
   attachments?: SendEmailAttachment[];
 }
 
@@ -140,7 +141,9 @@ export async function sendEmail(input: SendEmailInput): Promise<ConnectorResult<
       },
     ],
     from: { email: input.fromEmail ?? creds.fromEmail, name: input.fromName ?? creds.fromName },
-    ...(input.campaignId && creds.replyToEmail ? { reply_to: { email: creds.replyToEmail } } : {}),
+    ...((input.campaignId || input.useConfiguredReplyTo) && creds.replyToEmail
+      ? { reply_to: { email: creds.replyToEmail } }
+      : {}),
     subject: input.subject,
     content: [
       { type: 'text/plain', value: input.textBody ?? emailHtmlToText(input.htmlBody) },

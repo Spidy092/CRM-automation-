@@ -128,14 +128,17 @@ describe('smtp sendEmail', () => {
     expect(mockSendMail.mock.calls[0][0]).not.toHaveProperty('replyTo');
   });
 
-  it('uses the configured Reply-To independently of From', async () => {
+  it.each([
+    { campaignId: 'c1', useConfiguredReplyTo: undefined },
+    { campaignId: null, useConfiguredReplyTo: true },
+  ])('uses the configured Reply-To for outreach %j', async (outreach) => {
     primeValidCreds();
     mockDecrypt.mockReturnValue({ ...VALID, replyToEmail: 'sales@example.org' });
     mockSendMail.mockResolvedValue({ messageId: 'id@host' });
 
     await sendEmail({
       leadId: 'l1',
-      campaignId: 'c1',
+      ...outreach,
       to: 'dest@example.com',
       subject: 'Hi',
       htmlBody: '<p>Hi</p>',

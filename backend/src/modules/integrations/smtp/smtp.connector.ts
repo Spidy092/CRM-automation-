@@ -68,6 +68,7 @@ export interface SendEmailInput {
   textBody?: string;
   fromEmail?: string;
   fromName?: string;
+  useConfiguredReplyTo?: boolean;
   attachments?: SendEmailAttachment[];
 }
 
@@ -140,7 +141,9 @@ export async function sendEmail(input: SendEmailInput): Promise<SmtpResult> {
         ? `"${effectiveFromName}" <${effectiveFromEmail}>`
         : effectiveFromEmail,
       to: input.to,
-      ...(input.campaignId && creds.replyToEmail ? { replyTo: creds.replyToEmail } : {}),
+      ...((input.campaignId || input.useConfiguredReplyTo) && creds.replyToEmail
+        ? { replyTo: creds.replyToEmail }
+        : {}),
       subject: input.subject,
       text: input.textBody ?? emailHtmlToText(input.htmlBody),
       html: input.htmlBody,

@@ -729,6 +729,7 @@ export async function sendQuickMessage(
     body: dispatchBody,
     destination,
     subject,
+    useConfiguredReplyTo: true,
     mockMode: false,
     logId: log.id,
     attachments,
