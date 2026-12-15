@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.1.1] - 2026-12-15
+
+### Fixed
+- Apply the configured Reply-To address to Quick Response emails sent through SMTP or SendGrid.
+
 ## [0.8.1.0] - 2026-12-14
 
 ### Added
