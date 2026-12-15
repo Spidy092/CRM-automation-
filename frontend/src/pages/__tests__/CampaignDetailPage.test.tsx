@@ -244,6 +244,9 @@ describe('CampaignDetailPage', () => {
   it('disables launch when a draft has no sequence', async () => {
     vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
       if (url === '/campaigns/camp-1') return { data: { success: true, data: makeCampaign({ status: 'draft' }) } };
+      if (url === '/campaigns/camp-1/stats') return { data: { success: true, data: makeStats() } };
+      if (url === '/campaigns/camp-1/stats/steps') return { data: { success: true, data: [] } };
+      if (url === '/campaigns/camp-1/leads') return { data: { success: true, data: [] } };
       return { data: { success: true, data: null } };
     });
     renderWithProviders(<CampaignDetailPage />);
