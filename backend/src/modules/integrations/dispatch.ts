@@ -48,6 +48,7 @@ export interface DispatchInput {
   /** Phone or email — vendor-specific. Validated upstream. */
   destination: string;
   subject?: string;
+  useConfiguredReplyTo?: boolean;
   /** When true, skip the live API call and simulate success. */
   mockMode: boolean;
   /** Outreach log ID — used for email open/click tracking. */
@@ -206,6 +207,7 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
             to: input.destination,
             subject: input.subject ?? '(no subject)',
             htmlBody: emailBody,
+            useConfiguredReplyTo: input.useConfiguredReplyTo,
             attachments: input.attachments,
           });
           if (r.ok) {
@@ -239,6 +241,7 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
             to: input.destination,
             subject: input.subject ?? '(no subject)',
             htmlBody: emailBody,
+            useConfiguredReplyTo: input.useConfiguredReplyTo,
             attachments: input.attachments,
           });
           return mapOutcome(smtpRes, startedAt);

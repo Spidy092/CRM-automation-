@@ -675,6 +675,7 @@ describe('sendQuickMessage', () => {
       expect.objectContaining({
         campaignId: null,
         destination: 'lead@example.com',
+        useConfiguredReplyTo: true,
         body: expect.stringContaining('https://example.com/outreach/unsubscribe?token=valid'),
       }),
     );

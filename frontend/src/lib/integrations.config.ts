@@ -11,7 +11,7 @@ const replyToEmailField: FieldDef = {
   key: 'replyToEmail',
   label: 'Reply-To Email',
   placeholder: 'sales@example.com',
-  helpText: 'Optional address for campaign replies. By default, replies go to the From Email.',
+  helpText: 'Optional address for campaign and Quick Response replies. By default, replies go to the From Email.',
 };
 
 export const CREDENTIAL_FIELDS: Record<string, FieldDef[]> = {
