@@ -62,6 +62,11 @@ export async function getEligibleRecipientForUpdate(
   return user;
 }
 
+/** Resolve only the display name for records that expose a creator. */
+export async function getUserDisplayName(id: string): Promise<string | null> {
+  return (await usersRepository.findUserById(id))?.name ?? null;
+}
+
 /**
  * Returns a single user by id.
  * RBAC: non-admin/manager actors may only retrieve their own record.

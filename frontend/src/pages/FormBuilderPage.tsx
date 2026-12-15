@@ -64,6 +64,14 @@ export function FormBuilderPage() {
     (item) => item.key === (searchParams.get("template") ?? "contact"),
   );
   const [step, setStep] = useState(0);
+  const changeStep = (next: number): void => {
+    if (next > 0 && !name.trim()) {
+      showToast('Enter a form name before continuing.', 'error');
+      setStep(0);
+      return;
+    }
+    setStep(next);
+  };
   const [saveError, setSaveError] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const navigate = useNavigate();
@@ -317,7 +325,7 @@ export function FormBuilderPage() {
               key={label}
               variant={step === index ? "default" : "outline"}
               aria-current={step === index ? "step" : undefined}
-              onClick={() => setStep(index)}
+              onClick={() => changeStep(index)}
             >
               {label}
             </Button>
@@ -1011,7 +1019,7 @@ export function FormBuilderPage() {
           {step > 0 ? "Previous step" : "Cancel"}
         </Button>
         {step < 2 ? (
-          <Button onClick={() => setStep(step + 1)}>
+          <Button onClick={() => changeStep(step + 1)}>
             {step === 0 ? "Next: follow-up" : "Next: review"}
           </Button>
         ) : (

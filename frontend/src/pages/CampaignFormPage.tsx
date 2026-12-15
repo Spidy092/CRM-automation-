@@ -196,11 +196,15 @@ function CampaignLeadPicker({
   campaignId,
   hasTrigger,
   initialPipelineId,
+  selected,
+  setSelected,
   active,
 }: {
   campaignId: string;
   hasTrigger: boolean;
   initialPipelineId: string;
+  selected: Set<string>;
+  setSelected: React.Dispatch<React.SetStateAction<Set<string>>>;
   active: boolean;
 }) {
   const [audiencePipeline, setAudiencePipeline] = useState(initialPipelineId);
@@ -211,7 +215,6 @@ function CampaignLeadPicker({
   const { data: tags, isLoading: loadingTags, isError: tagError, refetch: retryTags } = useLeadTags();
   const previewAudience = useSelectMatchingLeads(Infinity);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const { showToast } = useToast();
 
   const { data: leadPage, isLoading } = useLeads({
@@ -596,7 +599,12 @@ export function CampaignFormPage() {
     }
   };
 
+  const [pendingLeadIds, setPendingLeadIds] = useState<Set<string>>(new Set());
   const handleStepChange = async (next: number): Promise<void> => {
+    if (next === REVIEW_STEP && pendingLeadIds.size > 0) {
+      showToast('Add the selected leads or clear the selection before continuing.', 'error');
+      return;
+    }
     if (next !== step && showNewSequence) {
       showToast('Create the sequence or cancel it before continuing.', 'error');
       return;
@@ -1053,15 +1061,25 @@ export function CampaignFormPage() {
       {/* ── Step 4: Leads ───────────────────────────────────────────────────── */}
       {step === LEADS_STEP && savedCampaignId && (
         <div className="space-y-4">
+        {pendingLeadIds.size > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm">
+            <span>{pendingLeadIds.size} selected lead(s) have yet to be added.</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => setPendingLeadIds(new Set())}>
+              Clear selection
+            </Button>
+          </div>
+        )}
         <CampaignLeadPicker
           campaignId={savedCampaignId}
           initialPipelineId={pipelineId}
+          selected={pendingLeadIds}
+          setSelected={setPendingLeadIds}
           active={existingCampaign?.status === 'active'}
           hasTrigger={automaticEnrollmentEnabled && (!!pipelineId || triggerSource.length > 0 || triggerTags.length > 0)}
         />
           <details>
             <summary className="cursor-pointer rounded-md border px-4 py-3 text-sm font-medium">
-              Future enrolment · {automaticEnrollmentEnabled ? 'On' : 'Off'}
+              Future enrollment · {automaticEnrollmentEnabled ? 'On' : 'Off'}
             </summary>
             <div className="mt-2">{futureEnrollmentRules}</div>
           </details>

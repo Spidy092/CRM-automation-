@@ -1,3 +1,4 @@
+jest.mock('../users/users.service', () => ({ getUserDisplayName: jest.fn().mockResolvedValue('Campaign Creator') }));
 jest.mock('../leads/leads.service', () => ({
   getLeadEnrollmentOptions: jest.fn(),
   getLeadsByIds: jest.fn().mockResolvedValue([{ id: 'lead-1', status: 'active' }]),
@@ -148,7 +149,7 @@ beforeEach(() => {
 describe('getCampaignById', () => {
   it('returns a campaign', async () => {
     (findCampaignById as jest.Mock).mockResolvedValue(baseCampaign);
-    await expect(getCampaignById('camp-1')).resolves.toBe(baseCampaign);
+    await expect(getCampaignById('camp-1')).resolves.toEqual({ ...baseCampaign, created_by_name: 'Campaign Creator' });
   });
 
   it('throws 404 when missing', async () => {

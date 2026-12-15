@@ -148,7 +148,7 @@ export function TeamDashboardPage() {
           <Link to="/leads" className="block transition-transform hover:-translate-y-0.5">
             <Card className="h-full">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-slate-500">Total Leads</CardTitle>
+                <CardTitle className="text-sm font-medium text-slate-500">Assigned Leads</CardTitle>
                 <Users className="h-4 w-4 text-slate-400" />
               </CardHeader>
               <CardContent>
@@ -170,7 +170,7 @@ export function TeamDashboardPage() {
           <Link to="/reports" className="block transition-transform hover:-translate-y-0.5">
             <Card className="h-full">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-slate-500">Avg Response Time</CardTitle>
+                <CardTitle className="text-sm font-medium text-slate-500">Average Response Time</CardTitle>
                 <Clock className="h-4 w-4 text-slate-400" />
               </CardHeader>
               <CardContent>
@@ -234,10 +234,10 @@ export function TeamDashboardPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Name</TableHead>
-                    <TableHead>Total Leads</TableHead>
+                    <TableHead>Assigned Leads</TableHead>
                     <TableHead>Contacted</TableHead>
                     <TableHead>Contacted %</TableHead>
-                    <TableHead>Avg Response Time</TableHead>
+                    <TableHead>Average Response Time</TableHead>
                     <TableHead>Total Activities</TableHead>
                   </TableRow>
                 </TableHeader>

@@ -95,10 +95,10 @@ export function EnrollmentsTable({ campaignId }: Props) {
     <Card aria-labelledby="enrollments-title">
       <CardHeader>
         <CardTitle id="enrollments-title" className="text-lg">
-          Enrolled Leads & Progress
+          Lead Progress
         </CardTitle>
         <CardDescription>
-          Per-lead next action and waiting reason, served by the backend.
+          Search and filter lead progress, upcoming actions, and reasons for waiting.
         </CardDescription>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <label htmlFor="enrollment-search" className="sr-only">
@@ -184,7 +184,7 @@ export function EnrollmentsTable({ campaignId }: Props) {
                           {item.businessName || item.contactName || 'Unknown Lead'}
                         </Link>
                         <div className="text-xs capitalize text-slate-500">
-                          {item.leadStatus} · {item.enrollmentStatus}
+                          Lead: {item.leadStatus} · Enrollment: {item.enrollmentStatus}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-600">
@@ -275,17 +275,27 @@ export function EnrollmentsTable({ campaignId }: Props) {
             </div>
           </>
         ) : (
-          <EmptyState
-            icon={<Users className="h-6 w-6" />}
-            title={cursors.length > 1 ? 'No enrollments on this page' : 'No leads enrolled'}
-            description={
-              cursors.length > 1
-                ? 'Go back to see more enrollments.'
-                : appliedSearch || statusFilter
-                ? 'No enrollments match the current search or filter.'
-                : 'No leads have been enrolled in this campaign yet.'
-            }
-          />
+          <div className="space-y-3 text-center">
+            <EmptyState
+              icon={<Users className="h-6 w-6" />}
+              title={cursors.length > 1 ? 'No enrollments on this page' : appliedSearch || statusFilter ? 'No matching leads' : 'No leads enrolled'}
+              description={
+                cursors.length > 1 ? 'Go back to see more enrollments.' : appliedSearch || statusFilter
+                  ? 'No enrollments match the current search or filter.'
+                  : 'No leads have been enrolled in this campaign yet.'
+              }
+            />
+            {(appliedSearch || statusFilter) && (
+              <Button size="sm" variant="outline" onClick={() => {
+                setSearch('');
+                setAppliedSearch(undefined);
+                setStatusFilter(undefined);
+                setCursors([null]);
+              }}>
+                Clear filters
+              </Button>
+            )}
+          </div>
         )}
         {(items.length > 0 || cursors.length > 1) && (
           <CampaignPager name="Enrollments" page={cursors.length} count={items.length}

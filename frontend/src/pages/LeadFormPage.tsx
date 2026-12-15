@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { getApiErrorMessage } from '@/lib/apiError';
-import { LeadTimeline } from '@/components/LeadTimeline';
+import { LeadHistory } from '@/components/LeadHistory';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ColumnSettings, type ColumnOption, type ColumnPreset } from '@/components/ui/ColumnSettings';
 import { useTablePrefs } from '@/lib/tablePrefs';
@@ -90,7 +90,7 @@ export function LeadFormPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
-  const { data: lead, isLoading: isLoadingLead } = useLead(id || '');
+  const { data: lead, isLoading: isLoadingLead, refetch: retryLead } = useLead(id || '');
   const createLead = useCreateLead();
   const updateLead = useUpdateLead();
   const pauseLead = usePauseLead();
@@ -324,6 +324,15 @@ export function LeadFormPage() {
             </div>
           </CardContent>
         </Card>
+      </div>
+    );
+  }
+
+  if (isEditing && !lead) {
+    return (
+      <div role="alert" className="space-y-3">
+        <p>Could not load this lead.</p>
+        <Button type="button" variant="outline" onClick={() => void retryLead()}>Retry</Button>
       </div>
     );
   }
@@ -578,7 +587,7 @@ export function LeadFormPage() {
                       <optgroup key={p.id} label={p.name}>
                         {p.stages?.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name}
+                            {s.name === 'lost' ? 'Lost' : s.name}
                           </option>
                         ))}
                       </optgroup>
@@ -922,7 +931,7 @@ export function LeadFormPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <LeadTimeline leadId={id} />
+            <LeadHistory leadId={id} stageNames={new Map(pipelines?.flatMap((pipeline) => (pipeline.stages ?? []).map((stage) => [stage.id, stage.name] as const)))} />
           </CardContent>
         </Card>
       )}

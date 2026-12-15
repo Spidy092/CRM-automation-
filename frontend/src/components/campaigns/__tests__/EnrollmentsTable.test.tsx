@@ -142,6 +142,20 @@ describe('EnrollmentsTable', () => {
     });
   });
 
+  it('distinguishes no search matches from an empty campaign and clears the search', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(pageOf([]));
+    renderWithProviders(<EnrollmentsTable campaignId="camp-1" />);
+
+    const search = screen.getByLabelText(/search enrolled leads/i);
+    fireEvent.change(search, { target: { value: 'no match' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    expect(await screen.findByText('No matching leads')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('No leads enrolled')).toBeInTheDocument();
+    expect(search).toHaveValue('');
+  });
+
   it('shows an error state with retry', async () => {
     vi.mocked(apiClient.get).mockRejectedValue(new Error('down'));
     renderWithProviders(<EnrollmentsTable campaignId="camp-1" />);

@@ -59,6 +59,7 @@ function quickRange(days: number): { start: string; end: string } {
 }
 
 function formatReportDate(value: string, compact = false): string {
+  if (value === 'null') return 'Unknown date';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
 
@@ -227,7 +228,8 @@ export function ReportsPage() {
     outDateMap[r.date].replied   += r.replied;
     outDateMap[r.date].failed    += r.failed;
   });
-  const outChartData = Object.values(outDateMap).sort((a, b) => a.date.localeCompare(b.date));
+  const outChartData = Object.values(outDateMap).sort((a, b) => a.date.localeCompare(b.date))
+    .map((row) => ({ ...row, date: formatReportDate(row.date) }));
 
   // ── Campaign bar data ──────────────────────────────────────────────────
 
@@ -368,7 +370,7 @@ export function ReportsPage() {
               <Table
                 headers={['Date', 'Channel', 'Sent', 'Delivered', 'Opened', 'Replied', 'Failed', 'Reply %']}
                 rows={outItems.map((r) => [
-                  r.date,
+                  formatReportDate(r.date),
                   <Badge key="ch" color="blue">{r.channel}</Badge>,
                   r.sent, r.delivered, r.opened, r.replied, r.failed,
                   r.responseRate != null ? `${Number(r.responseRate).toFixed(1)}%` : '—',
@@ -458,7 +460,7 @@ export function ReportsPage() {
                   <Table
                     headers={['Date', 'Campaign', 'Channel', 'Targeted', 'Converted', 'Conv. Rate']}
                     rows={campItems.map((r) => [
-                      r.date,
+                      formatReportDate(r.date),
                       <span key="n" className="font-medium text-slate-800">{r.campaignName}</span>,
                       <Badge key="ch" color="blue">{r.channel}</Badge>,
                       r.leadsTargeted,
@@ -481,7 +483,7 @@ export function ReportsPage() {
           ) : (
             <>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <Section title="Status Overview" description="Healthy · Degraded · Failing · Disabled">
+                <Section title="Status Overview" description="Healthy means the last check passed within 24 hours. Older checks and connections without a check are degraded.">
                   {intItems.length
                     ? <IntegrationStatusPie integrations={intItems} />
                     : <EmptyState icon={<Link2 className="h-5 w-5" />} title="No integrations" description="Configure connectors to see health analytics." />}

@@ -123,7 +123,7 @@ export async function findDashboardMetrics(
 
   // qualifiedLeads
   const qualifiedLeadsResult = await pool.query<{ total: string }>(
-    `SELECT COUNT(*) as total FROM leads WHERE ${leadWhere} AND (classification IN ('hot', 'warm') OR status = 'active')`,
+    `SELECT COUNT(*) as total FROM leads WHERE ${leadWhere} AND classification IN ('hot', 'warm')`,
     leadParams,
   );
 
@@ -276,7 +276,7 @@ export async function findLeadGenerationReport(
       DATE(l.created_at) as date,
       l.source_platform as source,
       COUNT(*) as count,
-      COUNT(*) FILTER (WHERE l.classification IN ('hot', 'warm') OR l.status = 'active') as qualified_count,
+      COUNT(*) FILTER (WHERE l.classification IN ('hot', 'warm')) as qualified_count,
       COALESCE(100.0 * COUNT(*) FILTER (WHERE l.status = 'won') / NULLIF(COUNT(*), 0), 0) as conversion_rate
     FROM leads l
     WHERE ${where}
@@ -305,11 +305,11 @@ export async function findOutreachReport(
   const conditions: string[] = [];
   if (filters.startDate) {
     dateParams.push(filters.startDate);
-    conditions.push(`ol.sent_at >= $${leadParams.length + dateParams.length}`);
+    conditions.push(`COALESCE(ol.sent_at, ol.created_at) >= $${leadParams.length + dateParams.length}`);
   }
   if (filters.endDate) {
     dateParams.push(`${filters.endDate}T23:59:59.999Z`);
-    conditions.push(`ol.sent_at <= $${leadParams.length + dateParams.length}`);
+    conditions.push(`COALESCE(ol.sent_at, ol.created_at) <= $${leadParams.length + dateParams.length}`);
   }
   const dateClause = conditions.length > 0 ? ` AND ${conditions.join(' AND ')}` : '';
   const params = [...leadParams, ...dateParams];
@@ -321,22 +321,22 @@ export async function findOutreachReport(
 
   const sql = `
     SELECT
-      DATE(ol.sent_at) as date,
+      DATE(COALESCE(ol.sent_at, ol.created_at)) as date,
       ol.channel,
-      COUNT(*) FILTER (WHERE ol.status = 'sent') as sent,
+      COUNT(*) FILTER (WHERE ol.sent_at IS NOT NULL OR ol.status IN ('sent', 'delivered', 'opened', 'replied')) as sent,
       COUNT(*) FILTER (WHERE ol.status = 'delivered') as delivered,
       COUNT(*) FILTER (WHERE ol.status = 'opened') as opened,
       COUNT(*) FILTER (WHERE ol.status = 'replied') as replied,
       COUNT(*) FILTER (WHERE ol.status = 'failed') as failed,
       COUNT(*) FILTER (WHERE ol.status = 'bounced') as bounced,
       COALESCE(100.0 * COUNT(*) FILTER (WHERE ol.status = 'replied')
-        / NULLIF(COUNT(*) FILTER (WHERE ol.status = 'sent'), 0), 0) as response_rate
+        / NULLIF(COUNT(*) FILTER (WHERE ol.sent_at IS NOT NULL OR ol.status IN ('sent', 'delivered', 'opened', 'replied')), 0), 0) as response_rate
     FROM outreach_logs ol
     ${joinClause}
     WHERE ol.status IN ('sent', 'delivered', 'opened', 'replied', 'failed', 'bounced')
       ${actorRole === 'sales' ? `AND ${leadWhere}` : `AND EXISTS (SELECT 1 FROM leads l2 WHERE l2.id = ol.lead_id AND ${leadWhere})`}
       ${dateClause}
-    GROUP BY DATE(ol.sent_at), ol.channel
+    GROUP BY DATE(COALESCE(ol.sent_at, ol.created_at)), ol.channel
     ORDER BY date DESC
   `;
   const result = await pool.query<{
@@ -592,7 +592,7 @@ function deriveIntegrationStatus(row: {
   lastTestedAt: string | null;
 }): IntegrationHealthRow['status'] {
   if (!row.isEnabled) return 'disabled';
-  if (!row.lastTestStatus) return 'healthy';
+  if (!row.lastTestStatus || !row.lastTestedAt) return 'degraded';
   if (row.lastTestStatus !== 'ok') return 'failing';
   if (row.lastTestedAt) {
     const testedAt = new Date(row.lastTestedAt);

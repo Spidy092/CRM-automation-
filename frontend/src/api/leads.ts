@@ -447,7 +447,8 @@ export function usePinnedNotes(leadId: string) {
       const response = await apiClient.get<ApiResponse<LeadHistoryEntry[]>>(
         `/leads/${leadId}/timeline`, { params },
       );
-      return { items: response.data.data ?? [], meta: response.data.meta as LeadHistoryPage['meta'] };
+      const meta = response.data.meta as LeadHistoryPage['meta'] | undefined;
+      return { items: response.data.data ?? [], meta: meta ?? { limit: 25, hasMore: false } };
     },
     getNextPageParam: (page) => page.meta.hasMore ? page.meta.nextCursor : undefined,
     enabled: !!leadId,

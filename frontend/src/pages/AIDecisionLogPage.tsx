@@ -16,7 +16,7 @@ const decisionTypes: { value: DecisionType | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'research', label: 'Research' },
   { value: 'next_action', label: 'Next action' },
-  { value: 'reply_classify', label: 'Reply classify' },
+  { value: 'reply_classify', label: 'Reply Classification' },
   { value: 'campaign_brief', label: 'Campaign brief' },
 ];
 
