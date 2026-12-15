@@ -19,6 +19,15 @@ const KIND_STYLES: Record<string, string> = {
 };
 
 /** Chronological scheduling, sending, reply, failure, and operator history. */
+const OPERATOR_LABELS: Record<string, string> = {
+  'campaign.created': 'Campaign created',
+  'campaign.updated': 'Campaign updated',
+  'campaign.launched': 'Campaign launched',
+  'campaign.paused': 'Campaign paused',
+  'campaign.resumed': 'Campaign resumed',
+  'campaign.leads_added': 'Leads added',
+};
+
 export function ActivityFeed({ campaignId }: Props) {
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
   const cursor = cursors[cursors.length - 1];
@@ -60,7 +69,9 @@ export function ActivityFeed({ campaignId }: Props) {
                 </span>
                 <span className="text-slate-600">
                   {item.stepNumber != null && `Step ${item.stepNumber} · `}
-                  {item.channel ?? item.status ?? ''}
+                  {item.kind === 'operator'
+                    ? OPERATOR_LABELS[item.status ?? ''] ?? 'Campaign activity'
+                    : item.channel ?? item.status ?? ''}
                 </span>
                 <span className="ml-auto text-xs text-slate-400">
                   {new Date(item.createdAt).toLocaleString()}

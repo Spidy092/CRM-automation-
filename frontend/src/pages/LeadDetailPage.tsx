@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLead, useLeadActivities, useCreateLeadActivity, usePauseLead, useDeleteLead, useEnrichLead } from '@/api/leads';
+import { usePipelines } from '@/api/pipelines';
+import { isAxiosError } from 'axios';
 import { LeadHistory } from '@/components/LeadHistory';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -50,6 +52,21 @@ const activityTypeLabels: Record<import('@/types').ActivityType, string> = {
   status_change: 'Status change',
   assignment_change: 'Assignment change',
 };
+
+
+function displayLeadNotes(lead: Lead): string | null {
+  if (lead.source_platform !== 'website_form' || !lead.notes?.startsWith('{')) return lead.notes ?? null;
+  try {
+    const fields: unknown = JSON.parse(lead.notes);
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return lead.notes;
+    return Object.entries(fields)
+      .filter(([, value]) => value != null && value !== '')
+      .map(([key, value]) => `${key.replace(/_/g, ' ')}: ${Array.isArray(value) ? value.join(', ') : String(value)}`)
+      .join('\n');
+  } catch {
+    return lead.notes;
+  }
+}
 
 
 type LeadActionKind = 'link' | 'activity' | 'complete';
@@ -367,7 +384,11 @@ export function LeadDetailPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
-  const { data: lead, isLoading: leadLoading, error: leadError } = useLead(leadId);
+  const { data: lead, isLoading: leadLoading, error: leadError, refetch: retryLead } = useLead(leadId);
+  const { data: pipelines } = usePipelines();
+  const stageNames = React.useMemo(() => new Map(
+    pipelines?.flatMap((pipeline) => (pipeline.stages ?? []).map((stage) => [stage.id, stage.name] as const)),
+  ), [pipelines]);
   const { data: activitySummary } = useLeadActivities(leadId, { limit: 1 });
   const createActivity = useCreateLeadActivity();
   const pauseLead = usePauseLead();
@@ -474,11 +495,13 @@ export function LeadDetailPage() {
     return <LoadingSpinner />;
   }
 
-  if (leadError || !lead) {
+  if (!lead) {
+    const missing = isAxiosError(leadError) && leadError.response?.status === 404;
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-6 py-10 text-center">
         <AlertCircle className="h-8 w-8 text-red-400" />
-        <p className="font-semibold text-red-700">Lead not found</p>
+        <p className="font-semibold text-red-700">{missing ? 'Lead not found' : 'Could not load this lead'}</p>
+        {!missing && <Button variant="outline" size="sm" onClick={() => void retryLead()}>Retry</Button>}
         <Button variant="outline" size="sm" asChild>
           <Link to="/leads">Back to Leads</Link>
         </Button>
@@ -486,6 +509,7 @@ export function LeadDetailPage() {
     );
   }
 
+  const displayedNotes = displayLeadNotes(lead);
   const scoreColor =
     lead.lead_score >= 70 ? 'text-emerald-700' : lead.lead_score >= 40 ? 'text-amber-700' : 'text-slate-700';
   const actionPlan = getLeadActionPlan(lead, activitySummary?.meta.total ?? 0);
@@ -496,7 +520,7 @@ export function LeadDetailPage() {
       <PageHeader
         eyebrow="Lead detail"
         title={lead.business_name}
-        description={`${lead.industry} · ${lead.location}${lead.country ? `, ${lead.country}` : ''}`}
+        description={[lead.industry, [lead.location, lead.country].filter((value) => value && value !== 'Unknown').join(', ')].filter((value) => value && value !== 'Unknown').join(' · ')}
         actions={
           <>
             <Button variant="outline" size="sm" asChild>
@@ -629,7 +653,7 @@ export function LeadDetailPage() {
               <h3 className="text-sm font-semibold text-slate-900">Pipeline</h3>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <Row icon={<GitBranch className="h-4 w-4" />} label="Stage" value={lead.pipeline_stage_id ?? 'Not assigned'} />
+              <Row icon={<GitBranch className="h-4 w-4" />} label="Stage" value={lead.pipeline_stage_id ? (stageNames.get(lead.pipeline_stage_id) ?? 'Stage unavailable') : 'Not assigned'} />
               <Row icon={<Activity className="h-4 w-4" />} label="Status">
                 <StatusBadge tone={statusTones[lead.status]}>{lead.status.replace('_', ' ')}</StatusBadge>
               </Row>
@@ -689,7 +713,7 @@ export function LeadDetailPage() {
           )}
 
           {/* Notes */}
-          {lead.notes && (
+          {displayedNotes && (
             <Card>
               <CardHeader>
                 <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
@@ -697,7 +721,7 @@ export function LeadDetailPage() {
                 </h3>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-slate-600 whitespace-pre-wrap">{lead.notes}</p>
+                <p className="text-sm text-slate-600 whitespace-pre-wrap">{displayedNotes}</p>
               </CardContent>
             </Card>
           )}
@@ -744,7 +768,7 @@ export function LeadDetailPage() {
                   {noteError && <p id="lead-note-error" role="alert" className="text-xs text-red-600">{noteError}</p>}
                 </div>
               </form>
-              <LeadHistory leadId={leadId} />
+              <LeadHistory leadId={leadId} stageNames={stageNames} />
             </CardContent>
           </Card>
         </div>

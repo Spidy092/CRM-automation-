@@ -63,7 +63,9 @@ function classifyActivity(type: ActivityType, metadata: Record<string, unknown>)
   if (type === 'status_change') {
     const from = String(metadata?.from ?? '—');
     const to = String(metadata?.to ?? '—');
-    return `Status changed from ${from} to ${to}`;
+    return metadata.field === 'pipeline_stage_id'
+      ? `Stage changed from ${from} to ${to}`
+      : `Status changed from ${from} to ${to}`;
   }
   if (type === 'assignment_change') {
     const from = String(metadata?.from ?? '—');
@@ -256,7 +258,7 @@ function entryTitle(entry: LeadHistoryEntry): string {
 
 // ── Component ────────────────────────────────────────────────────────────────
 
-export function LeadHistory({ leadId }: { leadId: string }) {
+export function LeadHistory({ leadId, stageNames }: { leadId: string; stageNames?: ReadonlyMap<string, string> }) {
   const role = useAuthStore((s) => s.user?.role);
   const writable = canContribute(role);
 
@@ -301,11 +303,19 @@ export function LeadHistory({ leadId }: { leadId: string }) {
       for (const entry of page.items) {
         // Belt-and-braces dedupe: the keyset cursor already guarantees stable
         // pages, but a note created mid-paging must never render twice.
-        if (!seen.has(entry.id)) seen.set(entry.id, entry);
+        if (seen.has(entry.id)) continue;
+        const metadata = entry.metadata;
+        if (entry.source === 'activity' && metadata?.field === 'pipeline_stage_id') {
+          const stageLabel = (value: unknown): string =>
+            typeof value === 'string' ? (stageNames?.get(value) ?? 'Stage unavailable') : 'Not assigned';
+          seen.set(entry.id, { ...entry, metadata: { ...metadata, from: stageLabel(metadata.from), to: stageLabel(metadata.to) } });
+        } else {
+          seen.set(entry.id, entry);
+        }
       }
     }
     return [...seen.values()];
-  }, [history.data]);
+  }, [history.data, stageNames]);
 
   const authors = authorOptions.data ?? [];
 

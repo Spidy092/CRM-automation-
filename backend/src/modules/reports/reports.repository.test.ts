@@ -175,6 +175,7 @@ describe('reports.repository', () => {
       const queryCall = mockPoolQuery.mock.calls[0];
       expect(queryCall[1]).not.toContain('2026-06-01');
       expect(queryCall[0]).toContain('qualified_count');
+      expect(queryCall[0]).toContain("FILTER (WHERE l.classification IN ('hot', 'warm'))");
       expect(queryCall[0]).toContain('conversion_rate');
     });
 
@@ -268,8 +269,8 @@ describe('reports.repository', () => {
       expect(result).toHaveLength(1);
       const queryCall = mockPoolQuery.mock.calls[0];
       expect(queryCall[0]).toContain('JOIN leads l ON ol.lead_id = l.id');
-      expect(queryCall[0]).toContain('ol.sent_at >= $2');
-      expect(queryCall[0]).toContain('ol.sent_at <= $3');
+      expect(queryCall[0]).toContain('COALESCE(ol.sent_at, ol.created_at) >= $2');
+      expect(queryCall[0]).toContain('COALESCE(ol.sent_at, ol.created_at) <= $3');
     });
 
     it('handles empty results', async () => {

@@ -39,6 +39,7 @@ export interface Campaign {
   /** Max messages per campaign-local day; null = unlimited. */
   daily_send_limit: number | null;
   created_by: string;
+  created_by_name?: string | null;
   launched_at: string | null;
   created_at: string;
   updated_at: string;

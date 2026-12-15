@@ -103,7 +103,7 @@ describe('TeamDashboardPage', () => {
   it('shows summary cards with aggregated metrics', async () => {
     renderWithProviders(<TeamDashboardPage />);
     await waitFor(() => {
-      expect(document.body.textContent).toContain('Total Leads');
+      expect(document.body.textContent).toContain('Assigned Leads');
       expect(document.body.textContent).toContain('14');
       expect(document.body.textContent).toContain('Contacted Leads');
       expect(document.body.textContent).toContain('7');

@@ -340,24 +340,44 @@ async function captureFormLead(
     }
   }
 
+  const contactName = leadData.contact_name || leadData.name || data.name || data.contact_name;
+  const contactFields = new Set([
+    'company',
+    'business_name',
+    'contact_name',
+    'name',
+    'phone',
+    'email',
+    'website',
+    'industry',
+    'location',
+  ]);
+  const notes = form.fields
+    .flatMap((field) => {
+      const value = data[field.name];
+      if (contactFields.has(field.leadField || field.name) || value == null || value === '')
+        return [];
+      return [`${field.label}: ${Array.isArray(value) ? value.join(', ') : String(value)}`];
+    })
+    .join('\n');
+
   const input = {
     business_name: String(
       leadData.company ||
         leadData.business_name ||
         data.company ||
         data.business_name ||
+        contactName ||
         'Web Form Lead',
     ),
-    contact_name: String(
-      leadData.contact_name || leadData.name || data.name || data.contact_name || 'Website Visitor',
-    ),
+    contact_name: String(contactName || 'Website Visitor'),
     phone: String(leadData.phone || data.phone || ''),
     email: String(leadData.email || data.email || ''),
     website: leadData.website || (data.website as string) || null,
     industry: String(leadData.industry || data.industry || 'Unknown'),
     location: String(leadData.location || data.location || 'Unknown'),
     source_platform: 'website_form',
-    notes: JSON.stringify(data),
+    notes: notes || null,
   };
   return transactionClient
     ? captureWebsiteLead(input, transactionClient)

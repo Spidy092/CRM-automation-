@@ -241,9 +241,25 @@ describe('CampaignDetailPage', () => {
     expect(screen.queryByRole('button', { name: /Launch/i })).not.toBeInTheDocument();
   });
 
-  it('calls launch API when Launch is clicked', async () => {
+  it('disables launch when a draft has no sequence', async () => {
     vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
       if (url === '/campaigns/camp-1') return { data: { success: true, data: makeCampaign({ status: 'draft' }) } };
+      if (url === '/campaigns/camp-1/stats') return { data: { success: true, data: makeStats() } };
+      if (url === '/campaigns/camp-1/stats/steps') return { data: { success: true, data: [] } };
+      if (url === '/campaigns/camp-1/leads') return { data: { success: true, data: [] } };
+      return { data: { success: true, data: null } };
+    });
+    renderWithProviders(<CampaignDetailPage />);
+
+    const launch = await screen.findByRole('button', { name: /Launch/i });
+    expect(launch).toBeDisabled();
+    fireEvent.click(launch);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('calls launch API when Launch is clicked', async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url === '/campaigns/camp-1') return { data: { success: true, data: makeCampaign({ status: 'draft', sequence_id: 'seq-1' }) } };
       if (url === '/campaigns/camp-1/stats') return { data: { success: true, data: makeStats() } };
       if (url === '/campaigns/camp-1/stats/steps') return { data: { success: true, data: [] } };
       if (url === '/campaigns/camp-1/leads') return { data: { success: true, data: [] } };

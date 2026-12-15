@@ -1,3 +1,4 @@
+import { getUserDisplayName } from '../users/users.service';
 import { resolveMetaWhatsAppTemplate } from '../outreach/meta-whatsapp-template';
 import { getLeadEnrollmentOptions, getLeadsByIds } from '../leads/leads.service';
 import type { LeadEnrollmentOptions } from '../../shared/types/leadEnrollmentOptions';
@@ -82,12 +83,14 @@ export async function getAllCampaigns(filter?: { pipeline_id?: string }): Promis
   return findCampaigns(filter);
 }
 
-export async function getCampaignById(id: string): Promise<Campaign> {
+export async function getCampaignById(
+  id: string,
+): Promise<Campaign & { created_by_name: string | null }> {
   const campaign = await findCampaignById(id);
   if (!campaign) {
     throw new AppError('Campaign not found', 404);
   }
-  return campaign;
+  return { ...campaign, created_by_name: await getUserDisplayName(campaign.created_by) };
 }
 
 /** Read current campaign message settings through the campaign service boundary. */

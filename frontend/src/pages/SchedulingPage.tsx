@@ -231,6 +231,16 @@ export function SchedulingPage() {
     }
   };
 
+  const closeScheduleForm = (): void => {
+    setShowScheduleForm(false);
+    setInternalName('');
+    setInternalEmail('');
+    setInternalPhone('');
+    setInternalStartsAt('');
+    setInternalNotes('');
+    setBlockedDateWarning(null);
+  };
+
   const handleScheduleInternalBooking = async () => {
     if (!internalName.trim() || !internalEmail.trim() || !internalStartsAt) {
       showToast('Name, Email, and Date/Time are required', 'error');
@@ -246,13 +256,7 @@ export function SchedulingPage() {
         forceOverride: !!blockedDateWarning,
       });
       showToast('Meeting scheduled & Google Calendar invite sent!', 'success');
-      setShowScheduleForm(false);
-      setInternalName('');
-      setInternalEmail('');
-      setInternalPhone('');
-      setInternalStartsAt('');
-      setInternalNotes('');
-      setBlockedDateWarning(null);
+      closeScheduleForm();
     } catch (err) {
       showToast(getApiErrorMessage(err, 'Failed to schedule meeting'), 'error');
     }
@@ -399,7 +403,7 @@ export function SchedulingPage() {
                 </button>
               ))}
             </div>
-            <Button size="sm" onClick={() => setShowScheduleForm(!showScheduleForm)}>
+            <Button size="sm" onClick={() => showScheduleForm ? closeScheduleForm() : setShowScheduleForm(true)} disabled={createInternalBooking.isPending}>
               <Plus className="mr-1 h-4 w-4" /> Schedule for Client
             </Button>
           </div>
@@ -410,7 +414,7 @@ export function SchedulingPage() {
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-semibold text-slate-900 text-sm">Schedule on Behalf of Client</h4>
-                  <Button variant="ghost" size="sm" onClick={() => { setShowScheduleForm(false); setBlockedDateWarning(null); }}>
+                  <Button variant="ghost" size="sm" onClick={closeScheduleForm} disabled={createInternalBooking.isPending}>
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
@@ -455,7 +459,7 @@ export function SchedulingPage() {
                 )}
 
                 <div className="flex justify-end gap-2">
-                  <Button variant="outline" size="sm" onClick={() => { setShowScheduleForm(false); setBlockedDateWarning(null); }}>
+                  <Button variant="outline" size="sm" onClick={closeScheduleForm} disabled={createInternalBooking.isPending}>
                     Cancel
                   </Button>
                   <Button size="sm" onClick={handleScheduleInternalBooking} disabled={createInternalBooking.isPending}>

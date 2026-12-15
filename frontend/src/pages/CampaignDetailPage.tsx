@@ -181,7 +181,7 @@ export function CampaignDetailPage() {
         <PageHeader
           eyebrow="Campaign"
           title={campaign.name}
-          description={`Created by ${campaign.created_by} • Tone: ${campaign.tone} • Targeted Industries: ${campaign.target_industries.join(', ') || 'All'}`}
+          description={`Created by ${campaign.created_by_name || 'Unavailable'} • Tone: ${campaign.tone} • Targeted Industries: ${campaign.target_industries.join(', ') || 'All'}`}
         />
         <div className="ml-auto flex items-center gap-2">
           <StatusBadge tone={statusTones[campaign.status]}>{campaign.status}</StatusBadge>
@@ -194,7 +194,7 @@ export function CampaignDetailPage() {
             </Button>
           )}
           {campaign.status === 'draft' && (
-            <Button size="sm" onClick={handleLaunch} disabled={launchCampaign.isPending}>
+            <Button size="sm" onClick={handleLaunch} disabled={launchCampaign.isPending || !campaign.sequence_id}>
               <Play className="mr-1 h-3 w-3" />
               {launchCampaign.isPending ? 'Launching…' : 'Launch'}
             </Button>
@@ -536,7 +536,7 @@ export function CampaignDetailPage() {
       {/* Enrolled Leads Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Enrolled Leads & Progress</CardTitle>
+          <CardTitle className="text-lg">Enrollment Summary</CardTitle>
           <CardDescription>View the current sequence step for each enrolled lead.</CardDescription>
         </CardHeader>        <CardContent>
           {isLeadsLoading ? (

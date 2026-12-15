@@ -692,7 +692,7 @@ function getConfigFields(
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">API Key Env Ref</label>
+            <label className="block text-xs font-medium text-slate-500 mb-1">API Key Environment Variable</label>
             <Input
               type="text"
               value={(config.apiKeyRef as string) ?? ''}
@@ -768,7 +768,7 @@ function getConfigFields(
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">API Key Env Ref</label>
+            <label className="block text-xs font-medium text-slate-500 mb-1">API Key Environment Variable</label>
             <Input
               type="text"
               value={(config.apiKeyRef as string) ?? ''}

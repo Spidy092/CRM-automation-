@@ -93,7 +93,7 @@ export function FollowUpPicker({ leadId, value }: Props) {
         {value ? (
           <span className="font-medium text-slate-800">{formatLabel(value)}</span>
         ) : (
-          <span className="text-slate-400">No Follow Up Scheduled</span>
+          <span className="text-slate-400">No follow-up scheduled</span>
         )}
         <ChevronDown className="h-4 w-4 text-slate-400" />
       </button>
