@@ -12,6 +12,9 @@ import {
   deleteCampaignHandler,
   automationPreviewHandler,
   launchCampaignHandler,
+  getLaunchScheduleHandler,
+  createLaunchScheduleHandler,
+  cancelLaunchScheduleHandler,
   pauseCampaignHandler,
   resumeCampaignHandler,
   addLeadsHandler,
@@ -56,6 +59,17 @@ router.get(
   wrap(automationPreviewHandler),
 );
 router.post('/:id/launch', authorize('admin', 'manager'), wrap(launchCampaignHandler));
+router.get('/:id/launch-schedule', authorize('admin', 'manager'), wrap(getLaunchScheduleHandler));
+router.post(
+  '/:id/launch-schedule',
+  authorize('admin', 'manager'),
+  wrap(createLaunchScheduleHandler),
+);
+router.delete(
+  '/:id/launch-schedule',
+  authorize('admin', 'manager'),
+  wrap(cancelLaunchScheduleHandler),
+);
 router.post('/:id/pause', authorize('admin', 'manager'), wrap(pauseCampaignHandler));
 router.post('/:id/resume', authorize('admin', 'manager'), wrap(resumeCampaignHandler));
 

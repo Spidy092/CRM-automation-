@@ -38,6 +38,14 @@ export const OUTREACH_STOP_CHECK = 'outreach:check-stop-condition';
 export const OUTREACH_SEND_AI_REPLY = 'outreach:send-ai-reply';
 
 export const OUTREACH_QUEUE = 'outreach';
+export const CAMPAIGN_LAUNCH_QUEUE = 'campaign-launch';
+export const CAMPAIGN_LAUNCH_JOB = 'launch';
+
+export interface CampaignLaunchJobData {
+  campaignId: string;
+  requestedBy: string;
+  launchAt: string;
+}
 
 // Report Export
 export const REPORT_EXPORT = 'report:export';
@@ -273,6 +281,16 @@ export const aiDecisionQueue = createLazyQueue(AI_DECISION_QUEUE, {
     removeOnFail: { count: 200, age: 7 * 24 * 60 * 60 },
   },
 });
+
+export const campaignLaunchQueue = createLazyQueue(CAMPAIGN_LAUNCH_QUEUE, {
+  connection: connectionOpts,
+  defaultJobOptions: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 2_000 },
+    removeOnComplete: { count: 1_000, age: 30 * 24 * 60 * 60 },
+    removeOnFail: { count: 500, age: 30 * 24 * 60 * 60 },
+  },
+}) as Queue<CampaignLaunchJobData>;
 
 export const outreachQueue = createLazyQueue(OUTREACH_QUEUE, {
   connection: connectionOpts,

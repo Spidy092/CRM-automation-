@@ -14,6 +14,8 @@ import {
 import { OperationsOverview } from '@/components/campaigns/OperationsOverview';
 import { EnrollmentsTable } from '@/components/campaigns/EnrollmentsTable';
 import { SchedulePanel } from '@/components/campaigns/SchedulePanel';
+import { CampaignLaunchScheduleCard } from '@/components/campaigns/CampaignLaunchScheduleCard';
+import { useAuthStore } from '@/store/authStore';
 import { ActivityFeed } from '@/components/campaigns/ActivityFeed';
 import { useSequence } from '@/api/outreach';
 import { usePipeline } from '@/api/pipelines';
@@ -62,6 +64,7 @@ const statusTones: Record<CampaignStatus, StatusTone> = {
 
 export function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const role = useAuthStore((state) => state.user?.role);
   const { data: campaign, isLoading: isCampaignLoading, isError: isCampaignError } = useCampaign(id!);
   const { data: stats, isLoading: isStatsLoading } = useCampaignStats(id!);
   const { data: stepStats = [], isLoading: isStepStatsLoading } = useCampaignStepStats(id!);
@@ -221,6 +224,14 @@ export function CampaignDetailPage() {
           )}
         </div>
       </div>
+
+      {(role === 'admin' || role === 'manager') && (
+        <CampaignLaunchScheduleCard
+          key={campaign.id}
+          campaignId={campaign.id}
+          canSchedule={campaign.status === 'draft' && !!campaign.sequence_id}
+        />
+      )}
 
       {/* Launch / pause / resume outcome — an active badge must not imply full queueing. */}
       {launchResult && (
