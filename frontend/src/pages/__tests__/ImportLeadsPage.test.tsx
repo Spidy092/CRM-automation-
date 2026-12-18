@@ -97,6 +97,37 @@ describe('ImportLeadsPage', () => {
     expect(screen.getByRole('button', { name: 'Confirm import' })).toBeInTheDocument();
   });
 
+  it.each([true, false])('submits stage automation on import when checked: %s', async (enabled) => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { success: true, data: [{
+        id: 'pipeline',
+        name: 'swaragh pipeline',
+        stages: [{ id: 'stage', name: 'New Lead', is_terminal_won: false, is_terminal_lost: false }],
+      }] },
+    });
+    const summary = { data: { success: true, data: { total: 1, created: 1, updated: 0, failed: 0, errors: [] } } };
+    vi.mocked(apiClient.post).mockResolvedValueOnce(summary).mockResolvedValueOnce(summary);
+    const { container } = renderWithProviders(<ImportLeadsPage />);
+    await screen.findByRole('option', { name: 'New Lead' });
+    fireEvent.change(screen.getByLabelText('Stage for new leads'), { target: { value: 'stage' } });
+
+    const automation = screen.getByRole('checkbox', { name: /Run stage automation/ });
+    expect(automation).toBeChecked();
+    if (!enabled) fireEvent.click(automation);
+
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['business_name\nAcme'], 'leads.csv')] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm import' }));
+    await screen.findByText('Import summary');
+
+    const submitted = vi.mocked(apiClient.post).mock.calls.at(-1)?.[1] as FormData;
+    expect(submitted.get('pipeline_stage_id')).toBe('stage');
+    expect(submitted.get('trigger_stage_automation')).toBe(enabled ? 'true' : null);
+    expect(submitted.get('preview')).toBeNull();
+  });
+
   it('renders successfully', async () => {
     const { container } = renderWithProviders(<ImportLeadsPage />);
     await new Promise(resolve => setTimeout(resolve, 50));
