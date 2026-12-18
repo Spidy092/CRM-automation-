@@ -85,7 +85,7 @@ const execService =
 const opsService =
   require('./campaigns.operations.service') as typeof import('./campaigns.operations.service');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { retryLeadOutreachStep } =
+const { retryLeadOutreachStep, resumeCampaignById } =
   require('./campaigns.service') as typeof import('./campaigns.service');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { handleDurableDispatch, startOutreachWorker } =
@@ -99,6 +99,9 @@ const { dispatchOutbound } = require('../integrations/dispatch') as {
 };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { randomUUID } = require('crypto') as typeof import('crypto');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { handleStageMoved } =
+  require('../../workers/events.worker') as typeof import('../../workers/events.worker');
 
 async function checkInfra(): Promise<void> {
   try {
@@ -124,6 +127,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   status text NOT NULL DEFAULT 'draft',
   sequence_id uuid,
+  pipeline_id uuid, trigger_stage_id uuid,
   ai_personalization_enabled boolean NOT NULL DEFAULT false,
   send_window_enabled boolean NOT NULL DEFAULT false,
   send_window_start_hour integer NOT NULL DEFAULT 9,
@@ -372,6 +376,50 @@ it('holds a new first step while paused and publishes it once on resume', async 
   expect(await execRepo.countExecutionsByState(campaignId)).toEqual([
     { state: 'scheduled', channel: 'email', count: '1' },
   ]);
+});
+
+it('enrolls matching stage entries while paused and only queues outreach after resume', async () => {
+  const sequenceId = randomUUID();
+  const pipelineId = randomUUID();
+  const stageId = randomUUID();
+  const priorStageId = randomUUID();
+  const campaignId = await seedCampaign({ status: 'paused', sequence_id: sequenceId });
+  const otherCampaignId = await seedCampaign({ status: 'paused', sequence_id: sequenceId });
+  const templateId = await seedTemplate();
+  const steps = [{ stepNumber: 1, channel: 'email', templateId, delayHours: 0 }];
+  await pool.query('INSERT INTO outreach_sequences (id, steps) VALUES ($1, $2::jsonb)', [
+    sequenceId, JSON.stringify(steps),
+  ]);
+  await pool.query('UPDATE campaigns SET pipeline_id = $2, trigger_stage_id = $3 WHERE id = $1', [
+    campaignId, pipelineId, stageId,
+  ]);
+  await pool.query('UPDATE campaigns SET pipeline_id = $2, trigger_stage_id = $3 WHERE id = $1', [
+    otherCampaignId, pipelineId, priorStageId,
+  ]);
+
+  const stageEvents = [];
+  for (const fromStageId of [null, priorStageId]) {
+    const leadId = await seedLead();
+    await pool.query('UPDATE leads SET pipeline_stage_id = $2 WHERE id = $1', [leadId, stageId]);
+    const stageEntry = { fromStageId, toStageId: stageId, pipelineId };
+    stageEvents.push({ leadId, stageEntry });
+    await handleStageMoved(leadId, stageEntry);
+    await handleStageMoved(leadId, stageEntry);
+    expect(await execRepo.getEnrollmentState(campaignId, leadId)).toMatchObject({
+      next_step_number: 1, next_due_at: null, delay_remaining_ms: '0',
+    });
+    expect(await execRepo.getEnrollmentState(otherCampaignId, leadId)).toBeNull();
+  }
+  expect(await execRepo.countExecutionsByState(campaignId)).toEqual([]);
+  expect(await outreachQueue.count()).toBe(0);
+
+  const result = await resumeCampaignById(campaignId, { id: randomUUID(), role: 'admin' });
+  expect(result.operations).toMatchObject({ restored: 2, unknownTiming: 0 });
+  for (const { leadId, stageEntry } of stageEvents) await handleStageMoved(leadId, stageEntry);
+  expect(await execRepo.countExecutionsByState(campaignId)).toEqual([
+    { state: 'scheduled', channel: 'email', count: '2' },
+  ]);
+  expect(await outreachQueue.count()).toBe(2);
 });
 
 describe('pause/claim interleaving on separate connections', () => {

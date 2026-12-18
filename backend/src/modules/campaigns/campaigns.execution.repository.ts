@@ -1449,7 +1449,7 @@ export async function enrollIntentTx(input: {
   templateId: string;
   generation: number;
   mockMode: boolean;
-  holdUntilResume?: boolean;
+  holdUntilResume?: true | 'new-enrollment';
 }): Promise<{ dedupeKey: string; inserted: boolean }> {
   const dedupeKey = buildDedupeKey({
     campaignId: input.campaignId,
@@ -1473,6 +1473,22 @@ export async function enrollIntentTx(input: {
       }
       // Keep only the enrollment and its known remaining delay. Resume will
       // publish the first execution through the same path as other frozen work.
+      if (input.holdUntilResume === 'new-enrollment') {
+        await client.query(
+          `INSERT INTO campaign_leads (
+             campaign_id, lead_id, enrollment_status, sequence_snapshot_id,
+             next_step_number, delay_remaining_ms, mock_mode
+           )
+           SELECT $1, $2, 'active', $3, $4, 0, $5
+           WHERE NOT EXISTS (
+             SELECT 1 FROM outreach_logs WHERE campaign_id = $1 AND lead_id = $2
+           )
+           ON CONFLICT (campaign_id, lead_id) DO NOTHING`,
+          [input.campaignId, input.leadId, input.snapshotId, input.firstStepNumber, input.mockMode],
+        );
+        return false;
+      }
+
       const staged = await client.query(
         `UPDATE campaign_leads cl
             SET sequence_snapshot_id = $3,

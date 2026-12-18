@@ -253,7 +253,7 @@ export async function enrollWithIntent(input: {
   baseTime?: Date;
   now?: Date;
   mockMode?: boolean;
-  holdUntilResume?: boolean;
+  holdUntilResume?: true | 'new-enrollment';
 }): Promise<EnrollmentIntent> {
   if (!isCampaignOperationsV2Enabled())
     return { durable: false, snapshotId: null, dedupeKey: null, due: null };
@@ -301,7 +301,7 @@ export async function enrollWithIntent(input: {
     templateId: firstStep.templateId,
     generation,
     mockMode,
-    ...(input.holdUntilResume ? { holdUntilResume: true } : {}),
+    ...(input.holdUntilResume ? { holdUntilResume: input.holdUntilResume } : {}),
   });
   void inserted;
 

@@ -18,12 +18,15 @@ import { incJobsProcessed, incJobsFailed, observeJobDuration } from '../shared/u
 import { moveToDLQ } from '../lib/dlq';
 import { Sentry } from '../shared/utils/sentry';
 import {
-  findActiveCampaignsByStage,
-  findActiveCampaignsByPipelineNoStage,
+  findStageTriggeredCampaigns,
+  findPipelineTriggeredCampaigns,
   findActiveCampaignsBySourceOrTags,
   addLeadsToCampaign,
 } from '../modules/campaigns/campaigns.repository';
 import type { Campaign } from '../modules/campaigns/campaigns.types';
+import { enrollWithIntent } from '../modules/campaigns/campaigns.execution.service';
+import { hasDurableEnrollment } from '../modules/campaigns/campaigns.execution.repository';
+import { isCampaignOperationsV2Enabled } from '../modules/campaigns/campaigns.rollout';
 import {
   findSequenceById,
   findNextBestActionByLeadId,
@@ -201,10 +204,11 @@ export async function handleStageMoved(
   // 2. Pipeline catch-all: campaigns linked to the pipeline with no stage filter.
   //    Only runs when pipelineId is known; missing pipelineId only skips level 2.
 
-  const stageCampaigns = await findActiveCampaignsByStage(toStageId);
+  const durable = isCampaignOperationsV2Enabled();
+  const stageCampaigns = await findStageTriggeredCampaigns(toStageId, durable);
 
   const pipelineCampaigns = pipelineId
-    ? await findActiveCampaignsByPipelineNoStage(pipelineId)
+    ? await findPipelineTriggeredCampaigns(pipelineId, durable)
     : [];
 
   if (!pipelineId) {
@@ -220,7 +224,7 @@ export async function handleStageMoved(
   const campaigns = [...stageCampaigns, ...pipelineCampaigns.filter((c) => !seenIds.has(c.id))];
 
   if (campaigns.length === 0) {
-    logger.info('lead.stage_moved: no matching active campaigns', {
+    logger.info('lead.stage_moved: no matching campaigns', {
       leadId,
       toStageId,
       pipelineId,
@@ -228,10 +232,26 @@ export async function handleStageMoved(
     return;
   }
 
-  const nextBestAction = await findNextBestActionByLeadId(leadId);
+  let nextBestAction: ReturnType<typeof findNextBestActionByLeadId> | undefined;
 
   for (const campaign of campaigns) {
-    await enrollLeadInCampaign(leadId, campaign, nextBestAction, {
+    if (campaign.status === 'paused') {
+      if (!campaign.sequence_id) continue;
+      const sequence = await findSequenceById(campaign.sequence_id);
+      if (!Array.isArray(sequence?.steps) || sequence.steps.length === 0) continue;
+      await enrollWithIntent({
+        campaign,
+        leadId,
+        sequenceId: sequence.id,
+        steps: sequence.steps,
+        holdUntilResume: 'new-enrollment',
+      });
+      continue;
+    }
+    // A delayed or retried stage event must not restart a durable enrollment.
+    if (durable && (await hasDurableEnrollment(campaign.id, leadId))) continue;
+    nextBestAction ??= findNextBestActionByLeadId(leadId);
+    await enrollLeadInCampaign(leadId, campaign, await nextBestAction, {
       triggerReason: 'stage move',
       logContext: { pipelineId, toStageId },
     });

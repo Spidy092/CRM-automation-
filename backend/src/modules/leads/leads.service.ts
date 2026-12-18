@@ -10,6 +10,7 @@ import { normalizePhone } from '../../shared/utils/phone';
 import { clampLimit, decodeCursor, encodeCursor } from '../../shared/utils/pagination';
 import { resolveStageOutcome } from '../../shared/utils/leadOutcome';
 import { withTransaction } from '../../shared/utils/db';
+import { persistLeadStageEvent } from '../../shared/events/leadStageEvent';
 import { findActiveDefinitions } from '../custom-fields/customFields.repository';
 import { validateCustomFieldValues } from '../custom-fields/customFields.service';
 import { findStageById } from '../pipeline/pipeline.repository';
@@ -296,8 +297,22 @@ export async function createLead(input: LeadInput, actor: Actor): Promise<LeadRe
   }
 
   let created: LeadRow;
+  const stageId = prepared.pipeline_stage_id;
   try {
-    created = await insertLead(prepared);
+    created = stageId
+      ? await withTransaction(async (client) => {
+          const stage = await findStageById(stageId, client);
+          if (!stage) throw new AppError('Pipeline stage not found', 404);
+
+          const lead = await insertLead(prepared, client);
+          await persistLeadStageEvent(
+            lead.id,
+            { fromStageId: null, toStageId: stage.id, pipelineId: stage.pipeline_id },
+            client,
+          );
+          return lead;
+        })
+      : await insertLead(prepared);
   } catch (error) {
     // Concurrent imports may pass the lookup together; the unique index is authoritative.
     if (
@@ -587,7 +602,18 @@ export async function updateLeadFields(
         ipAddress: actor.ipAddress ?? null,
       }),
     );
-    queueLeadUpdateEvents(id, locked, updated, effects, input, destination?.pipeline_id);
+    if (destination) {
+      await persistLeadStageEvent(
+        id,
+        {
+          fromStageId: locked.pipeline_stage_id,
+          toStageId: destination.id,
+          pipelineId: destination.pipeline_id,
+        },
+        client,
+      );
+    }
+    queueLeadUpdateEvents(id, locked, updated, effects, input);
 
     return { response: toLeadResponse(updated), postCommit: effects };
   });
@@ -598,8 +624,7 @@ export async function updateLeadFields(
 
 /**
  * Collects the workflow-trigger domain events for a lead update as deferred
- * post-commit effects. Kept beside updateLeadFields so bulk updates reuse
- * the identical event contract.
+ * post-commit effects. Stage entry is persisted with the lead update.
  */
 function queueLeadUpdateEvents(
   id: string,
@@ -607,7 +632,6 @@ function queueLeadUpdateEvents(
   updated: LeadRow,
   effects: PostCommitEffect[],
   input: Partial<LeadInput>,
-  pipelineId?: string,
 ): void {
   const changedFields = Object.keys(input).filter(
     (key) =>
@@ -623,7 +647,7 @@ function queueLeadUpdateEvents(
       return Promise.resolve();
     });
   }
-  if (before.pipeline_stage_id !== updated.pipeline_stage_id) {
+  if (before.pipeline_stage_id && !updated.pipeline_stage_id) {
     effects.push(() => {
       enqueueLeadDomainEvent({
         event: 'lead.stage_moved',
@@ -631,7 +655,6 @@ function queueLeadUpdateEvents(
         payload: {
           fromStageId: before.pipeline_stage_id,
           toStageId: updated.pipeline_stage_id,
-          ...(pipelineId ? { pipelineId } : {}),
         },
       });
       return Promise.resolve();

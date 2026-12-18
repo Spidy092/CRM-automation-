@@ -41,8 +41,8 @@ jest.mock('../lib/dlq', () => ({
 
 jest.mock('../modules/campaigns/campaigns.repository', () => ({
   findActiveCampaignsByPipeline: jest.fn(),
-  findActiveCampaignsByStage: jest.fn(),
-  findActiveCampaignsByPipelineNoStage: jest.fn(),
+  findStageTriggeredCampaigns: jest.fn(),
+  findPipelineTriggeredCampaigns: jest.fn(),
   findActiveCampaignsBySourceOrTags: jest.fn(),
   addLeadsToCampaign: jest.fn(),
 }));
@@ -88,8 +88,8 @@ import {
 } from './events.worker';
 import {
   findActiveCampaignsByPipeline,
-  findActiveCampaignsByStage,
-  findActiveCampaignsByPipelineNoStage,
+  findStageTriggeredCampaigns,
+  findPipelineTriggeredCampaigns,
   findActiveCampaignsBySourceOrTags,
   addLeadsToCampaign,
 } from '../modules/campaigns/campaigns.repository';
@@ -114,8 +114,8 @@ import { logger } from '../shared/utils/logger';
 import { enrollWorkflowsForEvent } from '../modules/workflows/workflow.trigger';
 
 const mockFindActiveCampaignsByPipeline = findActiveCampaignsByPipeline as jest.Mock;
-const mockFindActiveCampaignsByStage = findActiveCampaignsByStage as jest.Mock;
-const mockFindActiveCampaignsByPipelineNoStage = findActiveCampaignsByPipelineNoStage as jest.Mock;
+const mockFindStageTriggeredCampaigns = findStageTriggeredCampaigns as jest.Mock;
+const mockFindPipelineTriggeredCampaigns = findPipelineTriggeredCampaigns as jest.Mock;
 const mockFindActiveCampaignsBySourceOrTags = findActiveCampaignsBySourceOrTags as jest.Mock;
 const mockAddLeadsToCampaign = addLeadsToCampaign as jest.Mock;
 const mockFindSequenceById = findSequenceById as jest.Mock;
@@ -166,8 +166,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   delete process.env.WORKFLOW_AUTOMATION_ENABLED;
   mockFindActiveCampaignsByPipeline.mockResolvedValue([]);
-  mockFindActiveCampaignsByStage.mockResolvedValue([baseCampaign]);
-  mockFindActiveCampaignsByPipelineNoStage.mockResolvedValue([]);
+  mockFindStageTriggeredCampaigns.mockResolvedValue([baseCampaign]);
+  mockFindPipelineTriggeredCampaigns.mockResolvedValue([]);
   mockFindActiveCampaignsBySourceOrTags.mockResolvedValue([]);
   mockFindSequenceById.mockResolvedValue(baseSequence);
   mockFindNextBestActionByLeadId.mockResolvedValue(null);
@@ -207,13 +207,13 @@ describe('handleStageMoved', () => {
   ])('skips enrollment for opt-outs and stale moves (%j)', async (lead) => {
     mockFindLeadById.mockResolvedValue(lead);
     await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
-    expect(mockFindActiveCampaignsByStage).not.toHaveBeenCalled();
+    expect(mockFindStageTriggeredCampaigns).not.toHaveBeenCalled();
   });
 
   it('returns early when pipelineId is missing', async () => {
-    mockFindActiveCampaignsByStage.mockResolvedValue([]);
+    mockFindStageTriggeredCampaigns.mockResolvedValue([]);
     await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1' });
-    expect(mockFindActiveCampaignsByPipelineNoStage).not.toHaveBeenCalled();
+    expect(mockFindPipelineTriggeredCampaigns).not.toHaveBeenCalled();
     expect(mockEnqueueOutreachDispatch).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
       'lead.stage_moved: pipelineId missing — pipeline catch-all campaigns skipped',
@@ -222,12 +222,12 @@ describe('handleStageMoved', () => {
   });
 
   it('returns early when no active campaigns exist', async () => {
-    mockFindActiveCampaignsByStage.mockResolvedValue([]);
-    mockFindActiveCampaignsByPipelineNoStage.mockResolvedValue([]);
+    mockFindStageTriggeredCampaigns.mockResolvedValue([]);
+    mockFindPipelineTriggeredCampaigns.mockResolvedValue([]);
     await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
     expect(mockFindNextBestActionByLeadId).not.toHaveBeenCalled();
     expect(mockEnqueueOutreachDispatch).not.toHaveBeenCalled();
-    expect(logger.info).toHaveBeenCalledWith('lead.stage_moved: no matching active campaigns', {
+    expect(logger.info).toHaveBeenCalledWith('lead.stage_moved: no matching campaigns', {
       leadId: 'lead1',
       toStageId: 's1',
       pipelineId: 'pipe1',
@@ -426,7 +426,7 @@ describe('handleStageMoved', () => {
   });
 
   it('skips campaign when sequence_id is missing', async () => {
-    mockFindActiveCampaignsByStage.mockResolvedValue([{ ...baseCampaign, sequence_id: null }]);
+    mockFindStageTriggeredCampaigns.mockResolvedValue([{ ...baseCampaign, sequence_id: null }]);
     await handleStageMoved('lead1', { fromStageId: 's0', toStageId: 's1', pipelineId: 'pipe1' });
     expect(mockFindSequenceById).not.toHaveBeenCalled();
     expect(mockEnqueueOutreachDispatch).not.toHaveBeenCalled();
