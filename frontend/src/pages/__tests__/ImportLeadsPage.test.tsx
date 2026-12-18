@@ -124,7 +124,7 @@ describe('ImportLeadsPage', () => {
 
     const submitted = vi.mocked(apiClient.post).mock.calls.at(-1)?.[1] as FormData;
     expect(submitted.get('pipeline_stage_id')).toBe('stage');
-    expect(submitted.get('trigger_stage_automation')).toBe(enabled ? 'true' : null);
+    expect(submitted.get('trigger_stage_automation')).toBe(enabled ? 'true' : 'false');
     expect(submitted.get('preview')).toBeNull();
   });
 

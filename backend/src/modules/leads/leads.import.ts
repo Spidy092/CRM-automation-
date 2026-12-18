@@ -351,7 +351,7 @@ export async function importLeads(
       } else {
         const destination = stage ? { ...input, pipeline_stage_id: stage.id } : input;
         const created =
-          stage && options.trigger_stage_automation === 'true'
+          stage && options.trigger_stage_automation !== 'false'
             ? await withTransaction(async (client) => {
                 const lead = await insertLead(destination, client);
                 await persistLeadStageEvent(

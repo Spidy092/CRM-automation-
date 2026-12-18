@@ -244,7 +244,9 @@ export function useImportLeads() {
       if (stageId) formData.append('pipeline_stage_id', stageId);
       if (duplicateMode) formData.append('duplicate_mode', duplicateMode);
       if (preview) formData.append('preview', 'true');
-      if (triggerStageAutomation) formData.append('trigger_stage_automation', 'true');
+      if (stageId && triggerStageAutomation !== undefined) {
+        formData.append('trigger_stage_automation', String(triggerStageAutomation));
+      }
 
       const response = await apiClient.post<ApiResponse<ImportSummary>>('/leads/import', formData, {
         headers: {

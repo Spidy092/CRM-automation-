@@ -133,7 +133,7 @@ describe('importLeads', () => {
     expect(result).toMatchObject({ created: 2, updated: 1, failed: 0 });
   });
 
-  it('persists initial stage enrollment in the insert transaction only when selected', async () => {
+  it('persists stage entry by default and honors the explicit import opt-out', async () => {
     const csv = Buffer.from(
       'business_name,contact_name,phone,email,industry,location\nAcme,,,,Tech,NYC\n',
     );
@@ -143,7 +143,11 @@ describe('importLeads', () => {
     const options = { pipeline_stage_id: 'stage' };
 
     await importLeads(csv, 'leads.csv', 'manual', { id: 'admin' }, { ...options, preview: 'true' });
-    await importLeads(csv, 'leads.csv', 'manual', { id: 'admin' }, options);
+    await importLeads(csv, 'leads.csv', 'manual', { id: 'admin' }, {
+      ...options,
+      trigger_stage_automation: 'false',
+    });
+    await importLeads(csv, 'leads.csv', 'manual', { id: 'admin' });
     expect(persistLeadStageEvent).not.toHaveBeenCalled();
 
     const result = await importLeads(
@@ -151,12 +155,10 @@ describe('importLeads', () => {
       'leads.csv',
       'manual',
       { id: 'admin' },
-      {
-        ...options,
-        trigger_stage_automation: 'true',
-      },
+      options,
     );
     expect(result).toMatchObject({ created: 1, failed: 0 });
+    expect(persistLeadStageEvent).toHaveBeenCalledTimes(1);
     expect(persistLeadStageEvent).toHaveBeenCalledWith(
       'lead',
       {
