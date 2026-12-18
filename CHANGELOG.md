@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2.0] - 2026-12-18
+
+### Fixed
+- Enable stage automation by default when importing new leads into a pipeline stage.
+- Enroll matching stage entries in paused campaigns when durable campaign operations are enabled. Hold their first outreach step until the campaign resumes.
+- Publish stage-entry events when a lead is created or assigned to a stage in the lead form.
+
 ## [0.8.1.1] - 2026-12-15
 
 ### Fixed

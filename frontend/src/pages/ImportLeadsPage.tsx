@@ -20,7 +20,7 @@ export function ImportLeadsPage() {
   const [stageId, setStageId] = useState('');
   const [duplicateMode, setDuplicateMode] = useState<'update' | 'skip'>('skip');
   const [isPreview, setIsPreview] = useState(false);
-  const [triggerStageAutomation, setTriggerStageAutomation] = useState(false);
+  const [triggerStageAutomation, setTriggerStageAutomation] = useState(true);
   const { data: pipelines, isLoading: pipelinesLoading, isError: pipelinesError, refetch: retryPipelines } = usePipelines();
   const hasImportStages = pipelines?.some((pipeline) =>
     pipeline.stages?.some((stage) => !stage.is_terminal_won && !stage.is_terminal_lost),
@@ -141,7 +141,7 @@ export function ImportLeadsPage() {
               <div className="space-y-2">
                 <Label htmlFor="import-stage">Stage for new leads</Label>
                 <select id="import-stage" value={stageId} disabled={importLeads.isPending || pipelinesLoading || pipelinesError}
-                  onChange={(event) => { setStageId(event.target.value); setTriggerStageAutomation(false); setIsPreview(false); setSummary(null); }}
+                  onChange={(event) => { setStageId(event.target.value); setIsPreview(false); setSummary(null); }}
                   className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
                   <option value="">Leave unassigned</option>
                   {pipelines?.map((pipeline) => (
@@ -164,7 +164,7 @@ export function ImportLeadsPage() {
                   <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" checked={triggerStageAutomation} disabled={importLeads.isPending}
                       onChange={(event) => { setTriggerStageAutomation(event.target.checked); setIsPreview(false); setSummary(null); }} />
-                    Run stage automation for new leads. Linked campaigns may start outreach.
+                    Run stage automation for new leads. Matching active campaigns may start outreach.
                   </label>
                 )}
               </div>
@@ -237,7 +237,7 @@ export function ImportLeadsPage() {
             {isPreview && <CardDescription>
               Preview counts are estimates. Matching leads are checked again when you confirm.
               New leads can trigger active campaigns based on source and tags.
-              {stageId && triggerStageAutomation && ' Stage automation will also run for new leads.'}
+              {stageId && triggerStageAutomation && ' New leads assigned to the selected stage will also trigger its automation.'}
             </CardDescription>}
           </CardHeader>
           <CardContent>

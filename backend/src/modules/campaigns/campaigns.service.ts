@@ -621,14 +621,16 @@ export async function addLeads(
   const schedulingFailures: Array<{ leadId: string; error: string }> = [];
   const durable = isCampaignOperationsV2Enabled();
 
-  if (campaign.status === 'active' && campaign.sequence_id) {
-    const enrolledWithoutOutreach = await findCampaignLeadsWithProgress(campaignId);
+  const holdUntilResume = campaign.status === 'paused' && durable;
+  if ((campaign.status === 'active' || holdUntilResume) && campaign.sequence_id) {
     const requestedLeadIds = new Set(leadIds);
-    const pendingLeadIds = new Set(
-      enrolledWithoutOutreach
-        .filter((row) => requestedLeadIds.has(row.lead_id) && row.latest_step === null)
-        .map((row) => row.lead_id),
-    );
+    const pendingLeadIds = holdUntilResume
+      ? new Set(added.map((row) => row.lead_id))
+      : new Set(
+          (await findCampaignLeadsWithProgress(campaignId))
+            .filter((row) => requestedLeadIds.has(row.lead_id) && row.latest_step === null)
+            .map((row) => row.lead_id),
+        );
     const preview = await buildAutomationPreview(campaign, false);
     if (preview.firstStep) {
       const sequence = await findSequenceById(campaign.sequence_id);
@@ -636,6 +638,18 @@ export async function addLeads(
       for (const lead of preview.eligibleLeads) {
         if (!pendingLeadIds.has(lead.leadId)) continue;
         try {
+          if (holdUntilResume) {
+            if (steps.length === 0) throw new ValidationError('Outreach sequence has no steps.');
+            await enrollWithIntent({
+              campaign,
+              leadId: lead.leadId,
+              steps,
+              sequenceId: campaign.sequence_id,
+              mockMode: preview.mockMode,
+              holdUntilResume: true,
+            });
+            continue;
+          }
           if (durable && steps.length > 0) {
             // Single scheduling owner: persist the intent, then publish the
             // wake-up. Publication failures stay recoverable via the sweep.

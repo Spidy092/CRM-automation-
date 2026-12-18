@@ -253,6 +253,7 @@ export async function enrollWithIntent(input: {
   baseTime?: Date;
   now?: Date;
   mockMode?: boolean;
+  holdUntilResume?: true | 'new-enrollment';
 }): Promise<EnrollmentIntent> {
   if (!isCampaignOperationsV2Enabled())
     return { durable: false, snapshotId: null, dedupeKey: null, due: null };
@@ -300,10 +301,16 @@ export async function enrollWithIntent(input: {
     templateId: firstStep.templateId,
     generation,
     mockMode,
+    ...(input.holdUntilResume ? { holdUntilResume: input.holdUntilResume } : {}),
   });
   void inserted;
 
-  return { durable: true, snapshotId: pinned.id, dedupeKey, due };
+  return {
+    durable: true,
+    snapshotId: pinned.id,
+    dedupeKey: input.holdUntilResume ? null : dedupeKey,
+    due: input.holdUntilResume ? null : due,
+  };
 }
 
 /**

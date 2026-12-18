@@ -28,14 +28,17 @@ export async function findActiveCampaignsByPipeline(pipelineId: string): Promise
 /**
  * Campaigns that explicitly target this specific stage (stage-level trigger).
  */
-export async function findActiveCampaignsByStage(stageId: string): Promise<Campaign[]> {
+export async function findStageTriggeredCampaigns(
+  stageId: string,
+  includePaused = false,
+): Promise<Campaign[]> {
   const result = await pool.query<Campaign>(
     `SELECT * FROM campaigns
      WHERE trigger_stage_id = $1
-       AND status = 'active'
+       AND (status = 'active' OR ($2 AND status = 'paused'))
        AND sequence_id IS NOT NULL
        AND deleted_at IS NULL`,
-    [stageId],
+    [stageId, includePaused],
   );
   return result.rows;
 }
@@ -44,17 +47,18 @@ export async function findActiveCampaignsByStage(stageId: string): Promise<Campa
  * Campaigns linked to a pipeline but with no specific trigger stage set —
  * these are "catch-all" campaigns that enroll on any stage move.
  */
-export async function findActiveCampaignsByPipelineNoStage(
+export async function findPipelineTriggeredCampaigns(
   pipelineId: string,
+  includePaused = false,
 ): Promise<Campaign[]> {
   const result = await pool.query<Campaign>(
     `SELECT * FROM campaigns
      WHERE pipeline_id = $1
        AND trigger_stage_id IS NULL
-       AND status = 'active'
+       AND (status = 'active' OR ($2 AND status = 'paused'))
        AND sequence_id IS NOT NULL
        AND deleted_at IS NULL`,
-    [pipelineId],
+    [pipelineId, includePaused],
   );
   return result.rows;
 }

@@ -1,3 +1,4 @@
+jest.mock('../../shared/events/leadStageEvent', () => ({ persistLeadStageEvent: jest.fn() }));
 import { createHash } from 'crypto';
 import { LeadRow } from './leads.types';
 import { bulkUpdateSchema, createLeadSchema } from './leads.schema';
@@ -95,6 +96,7 @@ import {
   bulkPauseLeads as repoBulkPause,
 } from './leads.repository';
 import { findStageById } from '../pipeline/pipeline.repository';
+import { persistLeadStageEvent } from '../../shared/events/leadStageEvent';
 import { validateCustomFieldValues } from '../custom-fields/customFields.service';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { createNotification } from '../notifications/notifications.service';
@@ -275,6 +277,31 @@ describe('createLead', () => {
     await expect(createLead(validInput, { id: 'admin-1', role: 'admin' })).rejects.toMatchObject({
       statusCode: 422,
     });
+  });
+
+  it('records a stage-entry event in the same transaction when created in a pipeline stage', async () => {
+    jest.mocked(findExistingForDedup).mockResolvedValue(null);
+    jest.mocked(findStageById).mockResolvedValue({
+      id: 'new-lead-stage',
+      pipeline_id: 'school-pipeline',
+    } as Awaited<ReturnType<typeof findStageById>>);
+    jest.mocked(insertLead).mockResolvedValue({
+      ...baseRow,
+      pipeline_stage_id: 'new-lead-stage',
+    });
+
+    await createLead({ ...validInput, pipeline_stage_id: 'new-lead-stage' }, {
+      id: 'admin-1',
+      role: 'admin',
+    });
+
+    const transaction = jest.mocked(insertLead).mock.calls[0][1];
+    expect(transaction).toBeDefined();
+    expect(persistLeadStageEvent).toHaveBeenCalledWith('lead-1', {
+      fromStageId: null,
+      toStageId: 'new-lead-stage',
+      pipelineId: 'school-pipeline',
+    }, transaction);
   });
 
   it('creates, normalizes identifiers, and audits on success', async () => {
@@ -599,6 +626,8 @@ describe('updateLeadFields', () => {
     });
     (updateLead as jest.Mock).mockResolvedValue({ ...baseRow, pipeline_stage_id: 'stage-1' });
     (findStageById as jest.Mock).mockResolvedValue({
+      id: 'stage-1',
+      pipeline_id: 'school-pipeline',
       is_terminal_won: false,
       is_terminal_lost: false,
     });
@@ -616,6 +645,11 @@ describe('updateLeadFields', () => {
 
     expect(updateLeadOutcome).toHaveBeenCalledWith('lead-1', 'active', expect.anything());
     expect(res.status).toBe('active');
+    expect(persistLeadStageEvent).toHaveBeenCalledWith(
+      'lead-1',
+      { fromStageId: 'stage-2', toStageId: 'stage-1', pipelineId: 'school-pipeline' },
+      expect.anything(),
+    );
   });
 
   it('does not call findStageById or updateLeadOutcome when stage is unset (null)', async () => {
