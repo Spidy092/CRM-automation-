@@ -1,5 +1,9 @@
 import { useMemo, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useCampaigns } from '@/api/campaigns';
 import {
   AlertTriangle,
   ArrowDown,
@@ -32,6 +36,40 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/Toast';
 import { getApiErrorMessage } from '@/lib/apiError';
+
+const campaignScheduleSchema = z.object({
+  campaignId: z.string().uuid('Select a campaign to launch.'),
+  localDateTime: z.string().min(1, 'Choose a launch date and time.'),
+  timezone: z.string().trim().min(1, 'Choose a timezone.'),
+});
+
+const timezones = Array.from(new Set([
+  'UTC', 'Asia/Kolkata', Intl.DateTimeFormat().resolvedOptions().timeZone,
+  ...(Intl.supportedValuesOf?.('timeZone') ?? []),
+])).sort();
+
+function buildCampaignLaunchDefinition(
+  name: string,
+  description: string,
+  { campaignId, localDateTime, timezone }: z.infer<typeof campaignScheduleSchema>,
+): WorkflowDefinition {
+  return {
+    name: name.trim(),
+    description: description.trim() || null,
+    entryNodeId: 'trigger',
+    nodes: [
+      {
+        id: 'trigger', type: 'trigger', next: ['action'],
+        trigger: { event: 'schedule.reached', schedule: { localDateTime, timezone } },
+      },
+      {
+        id: 'action', type: 'action', next: ['end'],
+        action: { type: 'campaign.launch', input: { campaign_id: campaignId } },
+      },
+      { id: 'end', type: 'end', next: [] },
+    ],
+  };
+}
 
 const TRIGGERS: Array<{ value: WorkflowTriggerType; label: string }> = [
   { value: 'lead.created', label: 'Lead created' },
@@ -223,7 +261,7 @@ function getNodeDetail(node: WorkflowNode): string {
     case 'condition':
       return 'True continues · False exits';
     case 'action':
-      return node.action?.type ?? 'Configured action';
+      return node.action?.type === 'campaign.launch' ? 'Launch campaign' : node.action?.type ?? 'Configured action';
     case 'wait':
       return `${node.waitMinutes ?? 0} minutes`;
     case 'goal':
@@ -345,6 +383,16 @@ export function WorkflowBuilderPage() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [triggerEvent, setTriggerEvent] = useState<WorkflowTriggerType>('lead.created');
+  const isScheduled = triggerEvent === 'schedule.reached';
+  const campaigns = useCampaigns(undefined, isScheduled);
+  const eligibleCampaigns = campaigns.data?.filter(({ status, sequence_id }) => status === 'draft' && sequence_id);
+  const scheduleForm = useForm<z.infer<typeof campaignScheduleSchema>>({
+    resolver: zodResolver(campaignScheduleSchema),
+    defaultValues: { campaignId: '', localDateTime: '', timezone: '' },
+  });
+  const [campaignId, localDateTime, timezone] = useWatch({
+    control: scheduleForm.control, name: ['campaignId', 'localDateTime', 'timezone'],
+  });
   const [includeCondition, setIncludeCondition] = useState(false);
   const [conditionField, setConditionField] = useState('lead.score');
   const [conditionOperator, setConditionOperator] = useState<WorkflowComparisonOperator>('gte');
@@ -370,6 +418,10 @@ export function WorkflowBuilderPage() {
 
   const liveDefinition = useMemo(() => {
     if (!name.trim()) return null;
+    if (isScheduled) {
+      const schedule = campaignScheduleSchema.safeParse({ campaignId, localDateTime, timezone });
+      return schedule.success ? buildCampaignLaunchDefinition(name, description, schedule.data) : null;
+    }
     try {
       return createDefinition(
         name,
@@ -388,10 +440,13 @@ export function WorkflowBuilderPage() {
     } catch {
       return null;
     }
-  }, [actionInput, actionType, conditionField, conditionOperator, conditionValue, description, includeAction, includeCondition, includeWait, name, triggerEvent, waitMinutes]);
+  }, [actionInput, actionType, conditionField, conditionOperator, conditionValue, description, includeAction, includeCondition, includeWait, name, triggerEvent, waitMinutes, isScheduled, campaignId, localDateTime, timezone]);
 
   const build = (): WorkflowDefinition => {
     if (!name.trim()) throw new Error('Enter a workflow name.');
+    if (isScheduled) {
+      return buildCampaignLaunchDefinition(name, description, scheduleForm.getValues());
+    }
     return createDefinition(
       name,
       description,
@@ -411,6 +466,7 @@ export function WorkflowBuilderPage() {
   const validate = async (): Promise<WorkflowDefinition | null> => {
     setLocalError(null);
     setValidationIssues([]);
+    if (isScheduled && !(await scheduleForm.trigger())) return null;
     let definition: WorkflowDefinition;
     try {
       definition = build();
@@ -506,6 +562,65 @@ export function WorkflowBuilderPage() {
               <p className="text-xs leading-5 text-slate-500">Only one trigger is supported per workflow. Use conditions to narrow who enters.</p>
             </CardContent>
           </Card>
+
+          {isScheduled ? (
+            <Card className="border-slate-200/90 shadow-sm">
+              <CardHeader>
+                <CardTitle>Launch campaign</CardTitle>
+                <CardDescription>An admin or manager must publish this workflow before its launch time.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="workflow-campaign">Campaign</Label>
+                  <select
+                    id="workflow-campaign"
+                    className={selectClassName}
+                    disabled={campaigns.isPending || campaigns.isError}
+                    {...scheduleForm.register('campaignId')}
+                  >
+                    <option value="">{campaigns.isPending ? 'Loading campaigns…' : 'Select a campaign'}</option>
+                    {eligibleCampaigns?.map((campaign) => (
+                      <option key={campaign.id} value={campaign.id}>{campaign.name} ({campaign.status})</option>
+                    ))}
+                  </select>
+                  {campaigns.isError && (
+                    <p role="alert" className="text-sm text-red-700">
+                      Could not load campaigns.{' '}
+                      <button type="button" className="underline" onClick={() => void campaigns.refetch()}>
+                        Retry
+                      </button>
+                    </p>
+                  )}
+                  {campaigns.isSuccess && !eligibleCampaigns?.length && (
+                    <p className="text-sm text-slate-600">There are no draft campaigns with a sequence.</p>
+                  )}
+                  {scheduleForm.formState.errors.campaignId && (
+                    <p role="alert" className="text-sm text-red-700">{scheduleForm.formState.errors.campaignId.message}</p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="workflow-launch-time">Launch date and time</Label>
+                  <Input id="workflow-launch-time" type="datetime-local" {...scheduleForm.register('localDateTime')} />
+                  {scheduleForm.formState.errors.localDateTime && (
+                    <p role="alert" className="text-sm text-red-700">{scheduleForm.formState.errors.localDateTime.message}</p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="workflow-launch-zone">Timezone</Label>
+                  <Input id="workflow-launch-zone" list="workflow-timezones" placeholder="Select or enter a timezone"
+                    {...scheduleForm.register('timezone')} />
+                  <datalist id="workflow-timezones">
+                    {timezones.map((zone) => <option key={zone} value={zone} />)}
+                  </datalist>
+                  {scheduleForm.formState.errors.timezone && (
+                    <p role="alert" className="text-sm text-red-700">{scheduleForm.formState.errors.timezone.message}</p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+
 
           <Card className="border-slate-200/90 shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-4">
@@ -622,6 +737,9 @@ export function WorkflowBuilderPage() {
               {includeWait && <div className="max-w-xs space-y-2"><Label htmlFor="workflow-wait">Minutes</Label><Input id="workflow-wait" type="number" min={1} max={43200} step={1} value={waitMinutes} onChange={(event) => setWaitMinutes(event.target.value)} /><p className="text-xs text-slate-500">Between 1 minute and 43,200 minutes.</p></div>}
             </CardContent>
           </Card>
+
+            </>
+          )}
 
           {localError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{localError}</div>}
           <ValidationIssues issues={validationIssues} />

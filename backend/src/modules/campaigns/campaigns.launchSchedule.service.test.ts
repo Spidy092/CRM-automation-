@@ -43,6 +43,26 @@ it('stores and reads back 9:30 a.m. IST as 04:00 UTC with one job per campaign',
   await expect(getLaunchSchedule('campaign')).resolves.toEqual({ launchAt, status: 'scheduled' });
 });
 
+it('does not accept a separate workflow or manual launch as the same schedule', async () => {
+  const owned = { ...jobData, workflowVersionId: 'version-1' };
+  (campaignLaunchQueue.getJob as jest.Mock).mockResolvedValue({
+    data: owned,
+    getState: async () => 'delayed',
+  });
+
+  await expect(scheduleLaunch('campaign', 'user', launchAt, 'version-1')).resolves.toMatchObject({
+    status: 'scheduled',
+  });
+  await expect(scheduleLaunch('campaign', 'user', launchAt, 'version-2')).rejects.toThrow(
+    'A launch schedule already exists',
+  );
+  await expect(scheduleLaunch('campaign', 'user', launchAt)).rejects.toThrow(
+    'A launch schedule already exists',
+  );
+  expect(campaignLaunchQueue.add).toHaveBeenCalledWith('launch', owned, expect.any(Object));
+  await expect(getLaunchSchedule('campaign', 'version-2')).resolves.toBeNull();
+});
+
 it('reports a previously scheduled time if a competing request wins', async () => {
   await expect(scheduleLaunch('campaign', 'user', '2026-12-16T10:30:00+05:30')).rejects.toThrow(
     'A launch schedule already exists',

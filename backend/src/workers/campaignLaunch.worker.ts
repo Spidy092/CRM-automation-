@@ -1,4 +1,5 @@
-import { Worker, type ConnectionOptions } from 'bullmq';
+import { UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
+import { isWorkflowVersionPublishedForLaunch } from '../modules/workflows/workflow.service';
 import { moveToDLQ } from '../lib/dlq';
 import { runScheduledLaunch } from '../modules/campaigns/campaigns.launchSchedule.service';
 import { logger } from '../shared/utils/logger';
@@ -14,6 +15,10 @@ export function startCampaignLaunchWorker(): Worker<CampaignLaunchJobData> {
       const context = { jobId: job.id, jobName: job.name };
       logger.info('Scheduled campaign launch started', context);
       try {
+        const { workflowVersionId } = job.data;
+        if (workflowVersionId && !(await isWorkflowVersionPublishedForLaunch(workflowVersionId))) {
+          throw new UnrecoverableError('The workflow was paused or unpublished at launch time.');
+        }
         await runScheduledLaunch(job.data);
         incJobsProcessed({ ...metrics, status: 'success' });
         logger.info('Scheduled campaign launch completed', context);

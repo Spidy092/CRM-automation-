@@ -127,7 +127,10 @@ export async function insertWorkflow(input: {
   });
 }
 
-export async function publishWorkflow(id: string): Promise<WorkflowDetail> {
+export async function publishWorkflow(
+  id: string,
+  scheduleLaunch?: (versionId: string) => Promise<void>,
+): Promise<WorkflowDetail> {
   return withTransaction(async (client) => {
     const workflowResult = await client.query<WorkflowRow>(
       `SELECT id, name, description, status, created_by, created_at, updated_at, deleted_at
@@ -136,6 +139,8 @@ export async function publishWorkflow(id: string): Promise<WorkflowDetail> {
     );
     const workflow = workflowResult.rows[0];
     if (!workflow) throw new AppError('Workflow not found', 404);
+    if (workflow.status !== 'draft')
+      throw new AppError('Only draft workflows can be published', 400);
 
     const versionResult = await client.query<WorkflowVersionRow>(
       `SELECT id, workflow_id, version, definition, status, created_by, published_at, created_at
@@ -170,8 +175,20 @@ export async function publishWorkflow(id: string): Promise<WorkflowDetail> {
     );
     const updated = updatedResult.rows[0];
     if (!updated) throw new AppError('Failed to publish workflow', 500);
+    // The launch worker reads these rows with a shared lock before it can send.
+    if (scheduleLaunch) await scheduleLaunch(publishedVersion.id);
     return { ...updated, current_version: publishedVersion };
   });
+}
+
+export async function isWorkflowVersionPublishedForLaunch(versionId: string): Promise<boolean> {
+  const result = await pool.query<{ published: boolean }>(
+    `SELECT (v.status = 'published' AND w.status = 'published' AND w.deleted_at IS NULL) AS published
+     FROM workflow_versions v JOIN workflows w ON w.id = v.workflow_id
+     WHERE v.id = $1 FOR SHARE OF w, v`,
+    [versionId],
+  );
+  return result.rows[0]?.published === true;
 }
 
 export async function updateWorkflowStatus(

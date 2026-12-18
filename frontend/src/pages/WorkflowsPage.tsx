@@ -92,6 +92,7 @@ function WorkflowSummary({ workflow }: { workflow: WorkflowDetail }) {
   const actionCount = nodes.filter((node) => node.type === 'action').length;
   const conditionCount = nodes.filter((node) => node.type === 'condition').length;
   const waitCount = nodes.filter((node) => node.type === 'wait').length;
+  const schedule = nodes.find((node) => node.type === 'trigger')?.trigger?.schedule;
 
   return (
     <div className="grid gap-3 sm:grid-cols-3">
@@ -112,7 +113,9 @@ function WorkflowSummary({ workflow }: { workflow: WorkflowDetail }) {
       <div className="rounded-md border border-slate-200/80 bg-slate-50/70 px-3 py-2.5">
         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Timing</p>
         <p className="mt-1 text-sm font-semibold text-slate-800">
-          {waitCount > 0 ? `${waitCount} wait${waitCount === 1 ? '' : 's'}` : 'Runs immediately'}
+          {schedule
+            ? `${schedule.localDateTime.replace('T', ' ')} · ${schedule.timezone}`
+            : waitCount > 0 ? `${waitCount} wait${waitCount === 1 ? '' : 's'}` : 'Runs immediately'}
         </p>
       </div>
     </div>
@@ -191,7 +194,21 @@ function WorkflowCard({ workflow }: { workflow: WorkflowDetail }) {
               <span className="inline-flex items-center gap-1.5"><Zap className="h-3.5 w-3.5" />{nodes.length} node{nodes.length === 1 ? '' : 's'}</span>
               <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />{formatRelativeDate(workflow.updated_at)}</span>
             </div>
-            {trigger && workflow.status === 'published' && (
+            {workflow.scheduled_launch && (
+              <div className="space-y-1 rounded-md border border-slate-200 px-3 py-2 text-sm">
+                <Link className="font-semibold underline" to={`/campaigns/${workflow.scheduled_launch.campaign_id}`}>Launch campaign</Link>
+                <p>
+                  {workflow.scheduled_launch.status === 'scheduled' && (workflow.status === 'paused' ? 'Launch on hold' : 'Launch scheduled')}
+                  {workflow.scheduled_launch.status === 'running' &&
+                    (workflow.scheduled_launch.error ?? 'Launch started · Awaiting outcome')}
+                  {workflow.scheduled_launch.status === 'completed' && 'Campaign launched'}
+                  {workflow.scheduled_launch.status === 'failed' && workflow.scheduled_launch.error}
+                  {workflow.scheduled_launch.status === 'cancelled' && 'Launch schedule no longer exists'}
+                  {workflow.scheduled_launch.status === 'unavailable' && 'Launch status unavailable'}
+                </p>
+              </div>
+            )}
+            {trigger && !workflow.scheduled_launch && workflow.status === 'published' && (
               <div className="flex items-center gap-2 rounded-md border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 Configured for {TRIGGER_LABELS[trigger] ?? trigger}

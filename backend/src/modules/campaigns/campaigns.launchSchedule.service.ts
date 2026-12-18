@@ -11,7 +11,7 @@ import { launchCampaignById } from './campaigns.service';
 
 const MAX_LAUNCH_LATENESS_MS = 15 * 60 * 1000;
 
-interface LaunchSchedule {
+export interface LaunchSchedule {
   launchAt: string;
   status: 'scheduled' | 'running' | 'completed' | 'failed';
   failureReason?: string;
@@ -26,6 +26,7 @@ async function describeSchedule(job: Job<CampaignLaunchJobData>): Promise<Launch
     const knownReason =
       reason === 'The scheduled launch missed its 15-minute window.' ||
       reason === 'The user who scheduled the launch no longer has permission.' ||
+      reason === 'The workflow was paused or unpublished at launch time.' ||
       reason ===
         'Campaign launched, but some messages could not be queued. Check campaign activity.' ||
       reason === 'Campaign launch readiness checks failed. Check the campaign settings.';
@@ -43,15 +44,20 @@ async function describeSchedule(job: Job<CampaignLaunchJobData>): Promise<Launch
   return { launchAt, status: 'scheduled' };
 }
 
-export async function getLaunchSchedule(campaignId: string): Promise<LaunchSchedule | null> {
+export async function getLaunchSchedule(
+  campaignId: string,
+  workflowVersionId?: string,
+): Promise<LaunchSchedule | null> {
   const job = await campaignLaunchQueue.getJob(campaignId);
-  return job ? describeSchedule(job) : null;
+  if (!job || (workflowVersionId && workflowVersionId !== job.data.workflowVersionId)) return null;
+  return describeSchedule(job);
 }
 
 export async function scheduleLaunch(
   campaignId: string,
   requestedBy: string,
   timestamp: string,
+  workflowVersionId?: string,
 ): Promise<LaunchSchedule> {
   const campaign = await findCampaignById(campaignId);
   if (!campaign) throw new AppError('Campaign not found', 404);
@@ -70,14 +76,18 @@ export async function scheduleLaunch(
   // A campaign ID can identify only one job. Reload it to detect a racing request.
   await campaignLaunchQueue.add(
     CAMPAIGN_LAUNCH_JOB,
-    { campaignId, requestedBy, launchAt },
+    { campaignId, requestedBy, launchAt, ...(workflowVersionId && { workflowVersionId }) },
     {
       jobId: campaignId,
       delay,
       timestamp: now,
     },
   );
-  const saved = await getLaunchSchedule(campaignId);
+  const job = await campaignLaunchQueue.getJob(campaignId);
+  if (job && job.data.workflowVersionId !== workflowVersionId) {
+    throw new AppError('A launch schedule already exists for this campaign.', 409);
+  }
+  const saved = job ? await describeSchedule(job) : null;
   if (!saved)
     throw new AppError('Could not confirm the saved launch schedule. Refresh and check.', 409);
   if (saved.launchAt !== launchAt) {
