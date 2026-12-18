@@ -428,6 +428,50 @@ describe('addLeads / removeLead', () => {
     expect(writeAuditLog).toHaveBeenCalled();
   });
 
+  it('holds an eligible new lead for resume without queuing outreach on a paused campaign', async () => {
+    const previous = process.env.CAMPAIGN_OPERATIONS_V2_ENABLED;
+    process.env.CAMPAIGN_OPERATIONS_V2_ENABLED = 'true';
+    const enroll = jest.spyOn(executionService, 'enrollWithIntent').mockResolvedValue({
+      durable: true,
+      snapshotId: 'snapshot',
+      dedupeKey: null,
+      due: null,
+    });
+    try {
+      const paused = { ...baseCampaign, status: 'paused', sequence_id: 'seq-1' };
+      (findCampaignById as jest.Mock).mockResolvedValue(paused);
+      const steps = [{ stepNumber: 1, channel: 'email', templateId: 'tmpl-1', delayHours: 0 }];
+      (findSequenceById as jest.Mock).mockResolvedValue({ id: 'seq-1', steps });
+      (findCampaignLeadRows as jest.Mock).mockResolvedValue([
+        { id: 'new', business_name: 'New', email: 'new@example.com', status: 'active' },
+        { id: 'existing', business_name: 'Existing', email: 'old@example.com', status: 'active' },
+        { id: 'missing-email', business_name: 'No email', email: '', status: 'active' },
+      ]);
+      (addLeadsToCampaign as jest.Mock).mockResolvedValue([
+        { lead_id: 'new' },
+        { lead_id: 'missing-email' },
+      ]);
+
+      const result = await addLeads('camp-1', ['new', 'existing', 'missing-email'], actor);
+
+      expect(result).toEqual({ added: 2, enqueued: 0 });
+      expect(enroll).toHaveBeenCalledTimes(1);
+      expect(enroll).toHaveBeenCalledWith(
+        expect.objectContaining({
+          campaign: paused,
+          leadId: 'new',
+          holdUntilResume: true,
+          steps,
+        }),
+      );
+      expect(enqueueOutreachDispatch).not.toHaveBeenCalled();
+    } finally {
+      enroll.mockRestore();
+      if (previous === undefined) delete process.env.CAMPAIGN_OPERATIONS_V2_ENABLED;
+      else process.env.CAMPAIGN_OPERATIONS_V2_ENABLED = previous;
+    }
+  });
+
   it('queues the first message when leads are manually added to an active campaign', async () => {
     const activeCampaignWithSequence = { ...baseCampaign, status: 'active', sequence_id: 'seq-1' };
     (findCampaignById as jest.Mock).mockResolvedValue(activeCampaignWithSequence);

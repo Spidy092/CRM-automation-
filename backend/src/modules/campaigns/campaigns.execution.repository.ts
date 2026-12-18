@@ -20,6 +20,7 @@
  * valid in-flight sends.
  */
 import { isDeepStrictEqual } from 'node:util';
+import { AppError } from '../../shared/middleware/errorHandler';
 import type { WaitingReason } from './campaigns.scheduling';
 import { pool, withTransaction } from '../../shared/utils/db';
 import type { SequenceStep } from '../outreach/outreach.types';
@@ -1448,6 +1449,7 @@ export async function enrollIntentTx(input: {
   templateId: string;
   generation: number;
   mockMode: boolean;
+  holdUntilResume?: boolean;
 }): Promise<{ dedupeKey: string; inserted: boolean }> {
   const dedupeKey = buildDedupeKey({
     campaignId: input.campaignId,
@@ -1458,6 +1460,44 @@ export async function enrollIntentTx(input: {
     attempt: 0,
   });
   const inserted = await withTransaction(async (client) => {
+    if (input.holdUntilResume) {
+      const campaign = await client.query<{ status: string }>(
+        'SELECT status FROM campaigns WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+        [input.campaignId],
+      );
+      if (campaign.rows[0]?.status !== 'paused') {
+        throw new AppError(
+          'Campaign status changed. Refresh and check this lead’s enrollment.',
+          409,
+        );
+      }
+      // Keep only the enrollment and its known remaining delay. Resume will
+      // publish the first execution through the same path as other frozen work.
+      const staged = await client.query(
+        `UPDATE campaign_leads cl
+            SET sequence_snapshot_id = $3,
+                next_step_number = $4,
+                next_due_at = NULL,
+                delay_remaining_ms = 0,
+                timing_unknown = false,
+                mock_mode = $5,
+                execution_updated_at = NOW()
+          WHERE cl.campaign_id = $1 AND cl.lead_id = $2
+            AND cl.enrollment_status = 'active'
+            AND cl.sequence_snapshot_id IS NULL
+            AND cl.completed_steps = 0
+            AND NOT EXISTS (
+              SELECT 1 FROM outreach_logs ol
+               WHERE ol.campaign_id = $1 AND ol.lead_id = $2
+            )`,
+        [input.campaignId, input.leadId, input.snapshotId, input.firstStepNumber, input.mockMode],
+      );
+      if (!staged.rowCount) {
+        throw new AppError('Lead already has campaign progress. Check the enrollment.', 409);
+      }
+      return false;
+    }
+
     await client.query(
       `INSERT INTO campaign_leads
         (campaign_id, lead_id, enrollment_status, sequence_snapshot_id, next_step_number,

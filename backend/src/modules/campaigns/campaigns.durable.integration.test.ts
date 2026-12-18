@@ -345,6 +345,35 @@ describe('campaign card queue summary', () => {
   });
 });
 
+it('holds a new first step while paused and publishes it once on resume', async () => {
+  const sequenceId = randomUUID();
+  const campaignId = await seedCampaign({ status: 'paused', sequence_id: sequenceId });
+  const leadId = await seedLead();
+  const templateId = await seedTemplate();
+  const steps = [{ stepNumber: 1, channel: 'email' as const, templateId, delayHours: 0 }];
+  await campaignRepo.addLeadsToCampaign(campaignId, [leadId]);
+  const campaign = await campaignRepo.findCampaignById(campaignId);
+  if (!campaign) throw new Error('Missing test campaign');
+
+  const held = await execService.enrollWithIntent({
+    campaign, leadId, steps, sequenceId, holdUntilResume: true,
+  });
+  expect(held).toMatchObject({ durable: true, due: null, dedupeKey: null });
+  expect(await execRepo.getEnrollmentState(campaignId, leadId)).toMatchObject({
+    next_step_number: 1, next_due_at: null, delay_remaining_ms: '0',
+  });
+  expect(await execRepo.countExecutionsByState(campaignId)).toEqual([]);
+
+  const resumed = await campaignRepo.resumeCampaign(campaignId);
+  const enrollments = await execRepo.listActiveEnrollments(campaignId);
+  expect(await execService.restoreForResume({ campaign: resumed, enrollments })).toEqual({
+    restored: 1, unknownTiming: 0,
+  });
+  expect(await execRepo.countExecutionsByState(campaignId)).toEqual([
+    { state: 'scheduled', channel: 'email', count: '1' },
+  ]);
+});
+
 describe('pause/claim interleaving on separate connections', () => {
   it('serializes pause and claims; post-pause claims are blocked, in-flight survives', async () => {
     const campaignId = await seedCampaign();
