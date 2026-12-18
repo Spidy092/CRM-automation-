@@ -284,7 +284,10 @@ export const aiDecisionQueue = createLazyQueue(AI_DECISION_QUEUE, {
 });
 
 export const campaignLaunchQueue = createLazyQueue(CAMPAIGN_LAUNCH_QUEUE, {
-  connection: connectionOpts,
+  get connection(): ConnectionOptions {
+    // Use the same URL-aware Redis client as the campaign launch worker.
+    return getBullConnection() as unknown as ConnectionOptions;
+  },
   defaultJobOptions: {
     attempts: 3,
     backoff: { type: 'exponential', delay: 2_000 },
