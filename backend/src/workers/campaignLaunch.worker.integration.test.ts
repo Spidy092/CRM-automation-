@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { QueueEvents, UnrecoverableError } from 'bullmq';
 import type { CampaignLaunchJobData } from './queue';
 
-process.env.REDIS_URL = 'redis://127.0.0.1:6380';
+const redisDatabase = 15;
+process.env.REDIS_URL = `redis://127.0.0.1:6380/${redisDatabase}`;
 
 jest.mock('../modules/campaigns/campaigns.launchSchedule.service', () => ({
   runScheduledLaunch: jest.fn(),
@@ -32,7 +33,7 @@ let events: QueueEvents;
 
 beforeAll(async () => {
   events = new QueueEvents(CAMPAIGN_LAUNCH_QUEUE, {
-    connection: { host: '127.0.0.1', port: 6380, maxRetriesPerRequest: null },
+    connection: { host: '127.0.0.1', port: 6380, db: redisDatabase, maxRetriesPerRequest: null },
   });
   await events.waitUntilReady();
   worker = startCampaignLaunchWorker();
