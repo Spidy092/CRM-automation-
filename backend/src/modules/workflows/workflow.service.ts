@@ -150,7 +150,22 @@ export async function publishWorkflow(
   if (schedule) {
     await authorizeScheduledLaunch(actor.id);
     published = await publishWorkflowRecord(id, async (versionId): Promise<void> => {
-      await scheduleLaunch(schedule.campaignId, actor.id, schedule.runAt, versionId);
+      // Bound how long a Redis outage can hold the workflow publication lock.
+      let timeout: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          scheduleLaunch(schedule.campaignId, actor.id, schedule.runAt, versionId),
+          new Promise<never>((_resolve, reject) => {
+            timeout = setTimeout(() => {
+              reject(
+                new AppError('The campaign scheduler did not respond. Try publishing again.', 503),
+              );
+            }, 5_000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
     });
   } else {
     published = await publishWorkflowRecord(id);
