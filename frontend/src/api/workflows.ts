@@ -29,7 +29,8 @@ export type WorkflowActionType =
   | "message.send"
   | "sequence.enroll"
   | "notification.send"
-  | "webhook.call";
+  | "webhook.call"
+  | "campaign.launch";
 
 export type WorkflowComparisonOperator =
   | "eq"
@@ -61,6 +62,7 @@ export type WorkflowCondition =
 export interface WorkflowTriggerConfig {
   event: WorkflowTriggerType;
   filters?: WorkflowCondition;
+  schedule?: { localDateTime: string; timezone: string };
 }
 
 export interface WorkflowActionConfig {
@@ -125,6 +127,12 @@ export interface WorkflowVersionRow {
 
 export interface WorkflowDetail extends WorkflowRow {
   current_version: WorkflowVersionRow | null;
+  scheduled_launch?: {
+    campaign_id: string;
+    run_at: string | null;
+    status: "scheduled" | "running" | "completed" | "failed" | "cancelled" | "unavailable";
+    error: string | null;
+  };
 }
 
 export interface CreateWorkflowInput {
@@ -136,6 +144,12 @@ export interface CreateWorkflowInput {
 export function useWorkflows() {
   return useQuery({
     queryKey: ["workflows"],
+    refetchInterval: (query) =>
+      query.state.data?.some(
+        (workflow) => workflow.status === "published" &&
+          (workflow.scheduled_launch?.status === "scheduled" ||
+            (workflow.scheduled_launch?.status === "running" && !workflow.scheduled_launch.error)),
+      ) ? 10_000 : false,
     queryFn: async (): Promise<WorkflowDetail[]> => {
       const response =
         await apiClient.get<ApiResponse<WorkflowDetail[]>>("/workflows");

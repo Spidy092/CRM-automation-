@@ -42,6 +42,7 @@ export const CAMPAIGN_LAUNCH_QUEUE = 'campaign-launch';
 export const CAMPAIGN_LAUNCH_JOB = 'launch';
 
 export interface CampaignLaunchJobData {
+  workflowVersionId?: string;
   campaignId: string;
   requestedBy: string;
   launchAt: string;

@@ -15,6 +15,14 @@ jest.mock('../../shared/utils/audit', () => ({
   writeAuditLog: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('../campaigns/campaigns.launchSchedule.service', () => ({
+  getLaunchSchedule: jest.fn(),
+  scheduleLaunch: jest.fn(),
+}));
+jest.mock('../users/users.service', () => ({ getActiveUserRole: jest.fn() }));
+
+import { getLaunchSchedule, scheduleLaunch } from '../campaigns/campaigns.launchSchedule.service';
+import { getActiveUserRole } from '../users/users.service';
 import { AppError } from '../../shared/middleware/errorHandler';
 import * as repository from './workflow.repository';
 import { writeAuditLog } from '../../shared/utils/audit';
@@ -27,6 +35,7 @@ import {
   publishWorkflow,
   replayWorkflowEnrollment,
   resumeWorkflow,
+  validateWorkflow,
 } from './workflow.service';
 import type { WorkflowDetail } from './workflow.types';
 
@@ -236,5 +245,86 @@ describe('workflow service', () => {
 
   it('keeps AppError available for consumers without leaking raw repository errors', () => {
     expect(new AppError('test', 422).statusCode).toBe(422);
+  });
+});
+
+describe('campaign launch workflows', () => {
+  const campaignId = 'f0dfe0d6-cd5d-4f56-a199-b257da8e095d';
+  const scheduledDefinition = {
+    ...definition,
+    nodes: [
+      {
+        id: 'trigger', type: 'trigger' as const, next: ['action'],
+        trigger: {
+          event: 'schedule.reached' as const,
+          schedule: { localDateTime: '2027-01-02T10:30', timezone: 'Asia/Kolkata' },
+        },
+      },
+      {
+        id: 'action', type: 'action' as const, next: ['end'],
+        action: { type: 'campaign.launch' as const, input: { campaign_id: campaignId } },
+      },
+      definition.nodes[1],
+    ],
+  };
+  const draft = {
+    ...workflow,
+    current_version: { ...workflow.current_version!, definition: scheduledDefinition },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-01T00:00:00Z'));
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('schedules only when published and passes the campaign, publisher, UTC time, and version', async () => {
+    const published = { ...draft, status: 'published' as const };
+    mockedRepository.findWorkflowById.mockResolvedValueOnce(draft);
+    mockedRepository.publishWorkflow.mockImplementationOnce(async (_id, onPublish) => {
+      await onPublish?.('version-1');
+      return published;
+    });
+    jest.mocked(getActiveUserRole).mockResolvedValueOnce('manager');
+    jest.mocked(getLaunchSchedule).mockResolvedValueOnce({
+      launchAt: '2027-01-02T05:00:00.000Z', status: 'scheduled',
+    });
+
+    await expect(publishWorkflow(workflow.id, { id: 'publisher' })).resolves.toMatchObject({
+      scheduled_launch: { campaign_id: campaignId, status: 'scheduled' },
+    });
+    expect(scheduleLaunch).toHaveBeenCalledWith(
+      campaignId, 'publisher', '2027-01-02T05:00:00.000Z', 'version-1',
+    );
+  });
+
+  it('blocks publishing a scheduled launch as marketing', async () => {
+    mockedRepository.findWorkflowById.mockResolvedValueOnce(draft);
+    jest.mocked(getActiveUserRole).mockResolvedValueOnce('marketing');
+    await expect(publishWorkflow(workflow.id, { id: 'publisher' }))
+      .rejects.toMatchObject({ statusCode: 403 });
+    expect(mockedRepository.publishWorkflow).not.toHaveBeenCalled();
+    expect(scheduleLaunch).not.toHaveBeenCalled();
+  });
+
+  it('rejects an ambiguous local time and a lead-event campaign launch', () => {
+    expect(validateWorkflow({
+      ...scheduledDefinition,
+      nodes: [
+        { ...scheduledDefinition.nodes[0], trigger: {
+          event: 'schedule.reached',
+          schedule: { localDateTime: '2027-11-07T01:30', timezone: 'America/New_York' },
+        } },
+        ...scheduledDefinition.nodes.slice(1),
+      ],
+    }).issues[0].message).toMatch(/occurs twice/);
+    expect(validateWorkflow({
+      ...scheduledDefinition,
+      nodes: [
+        { ...scheduledDefinition.nodes[0], trigger: { event: 'lead.created' } },
+        ...scheduledDefinition.nodes.slice(1),
+      ],
+    }).valid).toBe(false);
   });
 });

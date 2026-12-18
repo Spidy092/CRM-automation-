@@ -11,8 +11,13 @@ process.env.REDIS_URL = 'redis://127.0.0.1:6380';
 jest.mock('../modules/campaigns/campaigns.launchSchedule.service', () => ({
   runScheduledLaunch: jest.fn(),
 }));
+jest.mock('../modules/workflows/workflow.service', () => ({
+  isWorkflowVersionPublishedForLaunch: jest.fn(),
+}));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+const { isWorkflowVersionPublishedForLaunch } =
+  require('../modules/workflows/workflow.service') as typeof import('../modules/workflows/workflow.service');
 const { runScheduledLaunch } =
   require('../modules/campaigns/campaigns.launchSchedule.service') as typeof import('../modules/campaigns/campaigns.launchSchedule.service');
 const { campaignLaunchQueue, CAMPAIGN_LAUNCH_QUEUE, CAMPAIGN_LAUNCH_JOB } =
@@ -74,4 +79,16 @@ it('records an unrecoverable launch failure without retrying', async () => {
   expect(await job.getState()).toBe('failed');
   const saved = await campaignLaunchQueue.getJob(data.campaignId);
   expect(saved?.attemptsMade).toBe(1);
+});
+
+it('never invokes campaign launch when the owning workflow version is paused', async () => {
+  run.mockClear();
+  const data = { ...payload(Date.now()), workflowVersionId: randomUUID() };
+  jest.mocked(isWorkflowVersionPublishedForLaunch).mockResolvedValueOnce(false);
+  const job = await campaignLaunchQueue.add(CAMPAIGN_LAUNCH_JOB, data, { jobId: data.campaignId });
+
+  await expect(job.waitUntilFinished(events, 8_000)).rejects.toThrow('paused or unpublished');
+  expect(isWorkflowVersionPublishedForLaunch).toHaveBeenCalledWith(data.workflowVersionId);
+  expect(run).not.toHaveBeenCalled();
+  expect(await job.getState()).toBe('failed');
 });

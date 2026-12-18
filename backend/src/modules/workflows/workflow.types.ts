@@ -32,7 +32,8 @@ export type WorkflowActionType =
   | 'message.send'
   | 'sequence.enroll'
   | 'notification.send'
-  | 'webhook.call';
+  | 'webhook.call'
+  | 'campaign.launch';
 
 export type WorkflowComparisonOperator =
   | 'eq'
@@ -64,6 +65,7 @@ export type WorkflowCondition =
 export interface WorkflowTriggerConfig {
   event: WorkflowTriggerType;
   filters?: WorkflowCondition;
+  schedule?: { localDateTime: string; timezone: string };
 }
 
 export interface WorkflowActionConfig {
@@ -122,7 +124,15 @@ export interface WorkflowVersionRow {
   created_at: string;
 }
 
+export interface ScheduledCampaignLaunch {
+  campaign_id: string;
+  run_at: string | null;
+  status: 'scheduled' | 'running' | 'completed' | 'failed' | 'cancelled' | 'unavailable';
+  error: string | null;
+}
+
 export interface WorkflowDetail extends WorkflowRow {
+  scheduled_launch?: ScheduledCampaignLaunch;
   current_version: WorkflowVersionRow | null;
 }
 

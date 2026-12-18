@@ -134,8 +134,9 @@ export interface UpdateCampaignInput {
   daily_send_limit?: number | null;
 }
 
-export function useCampaigns(params?: { pipeline_id?: string }) {
+export function useCampaigns(params?: { pipeline_id?: string }, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: params?.pipeline_id ? ['campaigns', params] : ['campaigns'],
     queryFn: async () => {
       const response = await apiClient.get<ApiResponse<Campaign[]>>('/campaigns', { params });
