@@ -24,7 +24,10 @@ import * as twilio from './twilio/twilio.connector';
 import * as sendgrid from './sendgrid/sendgrid.connector';
 import * as smtp from './smtp/smtp.connector';
 import { OpenWACredentials } from './openwa/openwa.types';
-import { buildTrackingPixel, rewriteLinksForTracking } from '../tracking/tracking.utils';
+import { buildTrackingPixel } from '../tracking/tracking.utils';
+
+import { prepareTrackedEmailLinks } from '../tracking/email-link-tracking';
+import { saveTrackedEmailLinks } from '../tracking/email-link-tracking.repository';
 
 export interface DispatchAttachment {
   filename: string;
@@ -190,9 +193,13 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
           } else {
             emailBody += pixel;
           }
-          // Rewrite links through click tracker
-          const { rewritten } = rewriteLinksForTracking(emailBody, input.logId, baseUrl);
-          emailBody = rewritten;
+          const tracked = prepareTrackedEmailLinks(
+            emailBody,
+            baseUrl,
+            input.campaignId ?? undefined,
+          );
+          await saveTrackedEmailLinks(input.logId, tracked.links);
+          emailBody = tracked.html;
         }
 
         // Try SendGrid first; fall back to SMTP if SendGrid is not configured.

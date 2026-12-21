@@ -703,3 +703,51 @@ export function useCampaignsSummary(campaignIds: string[]) {
     refetchIntervalInBackground: false,
   });
 }
+
+export function useCampaignOpenFollowUp(id: string) {
+  return useQuery({
+    queryKey: ['campaign-open-follow-up', id],
+    queryFn: async () => {
+      const response = await apiClient.get<ApiResponse<{ configured: boolean }>>(`/campaigns/${id}/open-follow-up`);
+      return response.data.data;
+    },
+  });
+}
+
+export function useCreateCampaignOpenFollowUp(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      channel: 'email' | 'sms';
+      templateId: string;
+      delayHours: number;
+      includePast: boolean;
+    }) => {
+      await apiClient.post(`/campaigns/${id}/open-follow-up`, input);
+    },
+    onSuccess: () => queryClient.setQueryData(['campaign-open-follow-up', id], { configured: true }),
+  });
+}
+
+interface CampaignLinkClick {
+  id: string;
+  label: string;
+  position: number;
+  lead_id: string;
+  lead_name: string;
+  first_clicked_at: string;
+  last_clicked_at: string;
+  click_count: number;
+}
+
+export function useCampaignLinkClicks(id: string, offset: number) {
+  return useQuery({
+    queryKey: ['campaign-link-clicks', id, offset],
+    queryFn: async () => {
+      const response = await apiClient.get<ApiResponse<{ items: CampaignLinkClick[]; hasMore: boolean }>>(
+        `/campaigns/${id}/link-clicks`, { params: { offset } },
+      );
+      return response.data.data;
+    },
+  });
+}

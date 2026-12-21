@@ -1,3 +1,4 @@
+import { startOpenFollowUpWorker } from './open-follow-up.worker';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 
@@ -95,6 +96,7 @@ async function startWorkers(): Promise<void> {
   const outbox = startOutboxWorker();
   startOutboxScheduler();
   startCampaignRecoveryScheduler();
+  startOpenFollowUpWorker();
   startFollowUpNotificationScheduler();
   startGmailMetricsScheduler();
 

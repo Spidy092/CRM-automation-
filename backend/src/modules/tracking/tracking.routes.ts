@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-misused-promises -- route handlers are async by design (legacy debt) */
 import { Router, Request, Response } from 'express';
 import { recordOpen, recordClick } from './tracking.utils';
+import { recordTrackedEmailClick } from './email-link-tracking.repository';
+import { trackedLinkIdSchema } from './email-link-tracking.schema';
+import { wrap } from '../../shared/utils/asyncHandler';
 import { logger } from '../../shared/utils/logger';
 
 const router = Router();
@@ -74,5 +77,19 @@ router.get('/click/:logId', async (req: Request, res: Response) => {
     }
   }
 });
+
+router.get(
+  '/link/:id',
+  wrap(async (req: Request, res: Response): Promise<void> => {
+    const id = trackedLinkIdSchema.parse(req.params.id);
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    const target = sanitizeRedirectUrl((await recordTrackedEmailClick(id)) ?? undefined);
+    if (!target) {
+      res.sendStatus(404);
+      return;
+    }
+    res.redirect(302, target);
+  }),
+);
 
 export { router as trackingRoutes };
