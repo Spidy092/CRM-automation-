@@ -33,3 +33,16 @@ it('preserves destination UTM attribution and fragments', () => {
     'https://example.com/work?utm_source=crm&utm_medium=email&utm_campaign=schools#examples',
   );
 });
+
+it('adds missing UTM tags to campaign links and preserves supplied values', () => {
+  const result = prepareTrackedEmailLinks(
+    '<a href="https://example.com/work?ref=a%20b&amp;utm_source=schools#samples">Explore</a>' +
+      '<a href="https://example.com/files?sig=signed">Download</a>',
+    'https://crm.example.com',
+    'campaign-123',
+  );
+  expect(result.links[0].destination).toBe(
+    'https://example.com/work?ref=a%20b&utm_source=schools&utm_medium=email&utm_campaign=campaign-123#samples',
+  );
+  expect(result.links[1].destination).toBe('https://example.com/files?sig=signed');
+});

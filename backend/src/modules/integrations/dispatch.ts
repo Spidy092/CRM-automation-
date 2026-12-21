@@ -193,7 +193,11 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
           } else {
             emailBody += pixel;
           }
-          const tracked = prepareTrackedEmailLinks(emailBody, baseUrl);
+          const tracked = prepareTrackedEmailLinks(
+            emailBody,
+            baseUrl,
+            input.campaignId ?? undefined,
+          );
           await saveTrackedEmailLinks(input.logId, tracked.links);
           emailBody = tracked.html;
         }

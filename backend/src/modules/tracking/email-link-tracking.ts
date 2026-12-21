@@ -12,6 +12,7 @@ export interface TrackedEmailLink {
 export function prepareTrackedEmailLinks(
   html: string,
   trackingOrigin: string,
+  campaignId?: string,
 ): { html: string; links: TrackedEmailLink[] } {
   const links: TrackedEmailLink[] = [];
   const document = load(html, { sourceCodeLocationInfo: true });
@@ -48,6 +49,29 @@ export function prepareTrackedEmailLinks(
       /unsubscribe|opt[-_ ]?out/i.test(label)
     )
       continue;
+
+    if (campaignId) {
+      const tags = new URLSearchParams();
+      const defaults = {
+        utm_source: 'crm',
+        utm_medium: 'email',
+        utm_campaign: campaignId,
+      };
+      // Signed destinations can reject additional query parameters.
+      const signed = [...destination.searchParams.keys()].some((key) =>
+        /^(signature|sig|hmac|x-amz-signature|x-goog-signature)$/i.test(key),
+      );
+      if (!signed) {
+        for (const [key, value] of Object.entries(defaults)) {
+          if (!destination.searchParams.has(key)) tags.set(key, value);
+        }
+        if (tags.size) {
+          destination.search = destination.search
+            ? `${destination.search}&${tags.toString()}`
+            : tags.toString();
+        }
+      }
+    }
 
     const id = randomUUID();
     const trackingUrl = new URL(`/track/link/${id}`, trackingOrigin);
