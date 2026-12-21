@@ -1,8 +1,10 @@
 import request from 'supertest';
 import express from 'express';
 import { trackingRoutes } from './tracking.routes';
+import { recordTrackedEmailClick } from './email-link-tracking.repository';
 import { recordOpen, recordClick } from './tracking.utils';
 
+jest.mock('./email-link-tracking.repository', () => ({ recordTrackedEmailClick: jest.fn() }));
 jest.mock('./tracking.utils', () => ({
   recordOpen: jest.fn(),
   recordClick: jest.fn(),
@@ -88,5 +90,27 @@ describe('GET /track/click/:logId', () => {
     const res = await request(app).get('/track/click/log-6');
     expect(res.status).toBe(200);
     expect(res.text).toContain('Link tracked.');
+  });
+});
+
+describe('GET /track/link/:id', () => {
+  const id = '97073b16-b331-427d-beb0-a4083d59b321';
+
+  it('records the specific link and redirects to its stored destination', async () => {
+    jest.mocked(recordTrackedEmailClick).mockResolvedValue('https://example.com/explore');
+    const response = await request(app).get(`/track/link/${id}`);
+    expect(recordTrackedEmailClick).toHaveBeenCalledWith(id);
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe('https://example.com/explore');
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it('returns 404 for a missing link even when a destination is supplied', async () => {
+    jest.mocked(recordTrackedEmailClick).mockResolvedValue(null);
+    const response = await request(app)
+      .get(`/track/link/${id}`)
+      .query({ url: 'https://example.com' });
+    expect(response.status).toBe(404);
+    expect(response.headers.location).toBeUndefined();
   });
 });

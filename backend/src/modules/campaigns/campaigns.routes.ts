@@ -5,6 +5,7 @@ import { authorize } from '../../shared/middleware/rbac';
 import { authenticatedLimiter } from '../../shared/middleware/rateLimiter';
 import {
   enrollmentOptionsHandler,
+  getCampaignLinkClicksHandler,
   listCampaignsHandler,
   getCampaignHandler,
   createCampaignHandler,
@@ -20,6 +21,8 @@ import {
   addLeadsHandler,
   removeLeadHandler,
   listCampaignLeadsHandler,
+  getOpenFollowUpHandler,
+  createOpenFollowUpHandler,
   getCampaignStatsHandler,
   getCampaignStepStatsHandler,
   retryLeadOutreachStepHandler,
@@ -80,6 +83,21 @@ router.delete(
   wrap(removeLeadHandler),
 );
 router.get('/:id/leads', wrap(listCampaignLeadsHandler));
+router.get(
+  '/:id/open-follow-up',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(getOpenFollowUpHandler),
+);
+router.post(
+  '/:id/open-follow-up',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(createOpenFollowUpHandler),
+);
+router.get(
+  '/:id/link-clicks',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(getCampaignLinkClicksHandler),
+);
 router.get('/:id/stats', wrap(getCampaignStatsHandler));
 router.get('/:id/stats/steps', wrap(getCampaignStepStatsHandler));
 router.get(
