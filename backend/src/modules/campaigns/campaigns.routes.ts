@@ -23,6 +23,8 @@ import {
   listCampaignLeadsHandler,
   getOpenFollowUpHandler,
   createOpenFollowUpHandler,
+  getClickFollowUpHandler,
+  createClickFollowUpHandler,
   getCampaignStatsHandler,
   getCampaignStepStatsHandler,
   retryLeadOutreachStepHandler,
@@ -97,6 +99,16 @@ router.get(
   '/:id/link-clicks',
   authorize('admin', 'manager', 'marketing'),
   wrap(getCampaignLinkClicksHandler),
+);
+router.get(
+  '/:id/link-clicks/:linkId/follow-up',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(getClickFollowUpHandler),
+);
+router.post(
+  '/:id/link-clicks/:linkId/follow-up',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(createClickFollowUpHandler),
 );
 router.get('/:id/stats', wrap(getCampaignStatsHandler));
 router.get('/:id/stats/steps', wrap(getCampaignStepStatsHandler));

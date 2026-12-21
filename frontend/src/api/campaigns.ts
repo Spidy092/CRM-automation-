@@ -704,17 +704,23 @@ export function useCampaignsSummary(campaignIds: string[]) {
   });
 }
 
-export function useCampaignOpenFollowUp(id: string) {
+function followUpPath(id: string, linkId?: string): string {
+  return linkId
+    ? `/campaigns/${id}/link-clicks/${linkId}/follow-up`
+    : `/campaigns/${id}/open-follow-up`;
+}
+
+export function useCampaignOpenFollowUp(id: string, linkId?: string) {
   return useQuery({
-    queryKey: ['campaign-open-follow-up', id],
+    queryKey: ['campaign-open-follow-up', id, linkId],
     queryFn: async () => {
-      const response = await apiClient.get<ApiResponse<{ configured: boolean }>>(`/campaigns/${id}/open-follow-up`);
+      const response = await apiClient.get<ApiResponse<{ configured: boolean }>>(followUpPath(id, linkId));
       return response.data.data;
     },
   });
 }
 
-export function useCreateCampaignOpenFollowUp(id: string) {
+export function useCreateCampaignOpenFollowUp(id: string, linkId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
@@ -723,9 +729,9 @@ export function useCreateCampaignOpenFollowUp(id: string) {
       delayHours: number;
       includePast: boolean;
     }) => {
-      await apiClient.post(`/campaigns/${id}/open-follow-up`, input);
+      await apiClient.post(followUpPath(id, linkId), input);
     },
-    onSuccess: () => queryClient.setQueryData(['campaign-open-follow-up', id], { configured: true }),
+    onSuccess: () => queryClient.setQueryData(['campaign-open-follow-up', id, linkId], { configured: true }),
   });
 }
 
@@ -744,7 +750,8 @@ export function useCampaignLinkClicks(id: string, offset: number) {
   return useQuery({
     queryKey: ['campaign-link-clicks', id, offset],
     queryFn: async () => {
-      const response = await apiClient.get<ApiResponse<{ items: CampaignLinkClick[]; hasMore: boolean }>>(
+      const response = await apiClient.get<ApiResponse<{ items: CampaignLinkClick[]; hasMore: boolean;
+        links: { id: string; label: string; position: number; template_name: string }[] }>>(
         `/campaigns/${id}/link-clicks`, { params: { offset } },
       );
       return response.data.data;
