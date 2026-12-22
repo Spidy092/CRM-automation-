@@ -34,7 +34,7 @@ const previewBody = z.object({
   html: z.string().max(250_000),
 });
 
-export async function emailAttributionPreviewHandler(req: Request, res: Response): Promise<void> {
+export function emailAttributionPreviewHandler(req: Request, res: Response): void {
   const input = previewBody.parse(req.body);
   const { links } = prepareTrackedEmailLinks(input.html, 'https://preview.invalid', {
     id: input.id ?? 'assigned-on-send',
