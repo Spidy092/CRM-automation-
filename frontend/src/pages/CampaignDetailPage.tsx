@@ -1,5 +1,4 @@
 import { CampaignLinkClicks } from '@/components/campaigns/CampaignLinkClicks';
-import { OpenFollowUp } from '@/components/campaigns/OpenFollowUp';
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -433,10 +432,6 @@ export function CampaignDetailPage() {
                       ? `${Math.round((stats.opened / stats.sent) * 100)}% of sent`
                       : 'No messages sent'}
                   </div>
-                  {id && campaign.launched_at && campaign.status !== 'archived' &&
-                    (role === 'admin' || role === 'manager' || role === 'marketing') && (
-                    <OpenFollowUp id={id} />
-                  )}
                 </div>
 
                 <div className="rounded-xl border bg-green-50 p-4">
