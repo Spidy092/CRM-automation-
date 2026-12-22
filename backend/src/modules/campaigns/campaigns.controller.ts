@@ -1,7 +1,12 @@
-import { listCampaignLinkClicks } from '../tracking/email-link-tracking.repository';
+import { createClickFollowUp, getClickFollowUp } from '../outreach/click-follow-up.service';
+import {
+  listCampaignLinkClicks,
+  listCampaignTrackedLinks,
+} from '../tracking/email-link-tracking.repository';
 import {
   campaignLinkClicksQuerySchema,
   trackedLinkIdSchema,
+  clickFollowUpParams,
 } from '../tracking/email-link-tracking.schema';
 import { createOpenFollowUp } from '../outreach/open-follow-up.service';
 import { getOpenFollowUp } from '../outreach/open-follow-up.repository';
@@ -433,6 +438,21 @@ export async function getCampaignLinkClicksHandler(req: Request, res: Response):
   const id = trackedLinkIdSchema.parse(req.params.id);
   const { offset } = campaignLinkClicksQuerySchema.parse(req.query);
   const pageSize = 25;
-  const clicks = await listCampaignLinkClicks(id, offset, pageSize + 1);
-  sendSuccess(res, { items: clicks.slice(0, pageSize), hasMore: clicks.length > pageSize });
+  const [clicks, links] = await Promise.all([
+    listCampaignLinkClicks(id, offset, pageSize + 1),
+    listCampaignTrackedLinks(id),
+  ]);
+  sendSuccess(res, { items: clicks.slice(0, pageSize), hasMore: clicks.length > pageSize, links });
+}
+
+export async function getClickFollowUpHandler(req: Request, res: Response): Promise<void> {
+  const { id, linkId } = clickFollowUpParams.parse(req.params);
+  sendSuccess(res, { configured: await getClickFollowUp(id, linkId) });
+}
+
+export async function createClickFollowUpHandler(req: Request, res: Response): Promise<void> {
+  const { id, linkId } = clickFollowUpParams.parse(req.params);
+  if (!req.user) throw new AppError('Unauthorized', 401);
+  await createClickFollowUp(id, linkId, openFollowUpInput.parse(req.body), req.user.id);
+  sendSuccess(res, { configured: true }, 201);
 }

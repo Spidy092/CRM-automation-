@@ -22,7 +22,10 @@ export async function recordTrackedEmailClick(id: string): Promise<string | null
            last_clicked_at = GREATEST(last_clicked_at, NOW()),
            click_count = click_count + 1
        WHERE id = $1
-       RETURNING outreach_log_id, destination
+       RETURNING id, outreach_log_id, destination
+     ), event AS (
+       INSERT INTO outreach_email_link_click_events (link_id)
+       SELECT id FROM clicked_link
      )
      UPDATE outreach_logs log
      SET clicked_at = COALESCE(log.clicked_at, NOW()),
@@ -64,6 +67,33 @@ export async function listCampaignLinkClicks(
      ORDER BY link.last_clicked_at DESC, link.id DESC
      OFFSET $2 LIMIT $3`,
     [campaignId, offset, limit],
+  );
+  return result.rows;
+}
+
+export async function listCampaignTrackedLinks(campaignId: string): Promise<
+  {
+    id: string;
+    label: string;
+    position: number;
+    template_name: string;
+  }[]
+> {
+  const result = await pool.query<{
+    id: string;
+    label: string;
+    position: number;
+    template_name: string;
+  }>(
+    `SELECT DISTINCT ON (template.name, template.id, link.position, link.label)
+        link.id, link.label, link.position, template.name AS template_name
+     FROM outreach_logs log
+     JOIN outreach_email_links link ON link.outreach_log_id = log.id
+     JOIN templates template ON template.id = log.template_id
+     JOIN campaigns campaign ON campaign.id = log.campaign_id AND campaign.deleted_at IS NULL
+     WHERE log.campaign_id = $1
+     ORDER BY template.name, template.id, link.position, link.label, link.id`,
+    [campaignId],
   );
   return result.rows;
 }

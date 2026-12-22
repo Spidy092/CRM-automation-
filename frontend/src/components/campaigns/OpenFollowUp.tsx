@@ -14,9 +14,9 @@ const formSchema = z.object({
   includePast: z.boolean(),
 });
 
-export function OpenFollowUp({ id }: { id: string }) {
-  const rule = useCampaignOpenFollowUp(id);
-  const create = useCreateCampaignOpenFollowUp(id);
+export function OpenFollowUp({ id, linkId }: { id: string; linkId?: string }) {
+  const rule = useCampaignOpenFollowUp(id, linkId);
+  const create = useCreateCampaignOpenFollowUp(id, linkId);
   const [expanded, setExpanded] = useState(false);
   const [search, setSearch] = useState('');
   const { register, watch, setValue, handleSubmit, formState: { errors } } = useForm({
@@ -42,7 +42,7 @@ export function OpenFollowUp({ id }: { id: string }) {
 
   return (
     <form className="mt-3 space-y-2 text-sm" onSubmit={submit}>
-      <p>Send once per lead after an email open is recorded.</p>
+      <p>{linkId ? 'Send once per lead after a click on this link.' : 'Send once per lead after an email open is recorded.'}</p>
       <label className="block">
         Channel
         <select className="block w-full rounded border bg-white p-1" {...register('channel', { onChange: () => setValue('templateId', '') })}>
@@ -72,7 +72,7 @@ export function OpenFollowUp({ id }: { id: string }) {
       {errors.delayHours && <p role="alert">Enter a whole number from 0 to 720.</p>}
       <label className="flex items-start gap-2">
         <input type="checkbox" {...register('includePast')} />
-        Include people who already opened
+        {linkId ? 'Include people who already clicked this link' : 'Include people who already opened'}
       </label>
       {create.isError && <p role="alert">{getApiErrorMessage(create.error, 'Could not create follow-up.')}</p>}
       <Button type="submit" size="sm" disabled={create.isPending || !choices.length}>Activate follow-up</Button>
