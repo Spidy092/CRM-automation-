@@ -1,3 +1,13 @@
+import { activateInactivityFollowUp } from '../outreach/inactivity-follow-up.service';
+import {
+  countInactivityFollowUpLeads,
+  hasInactivityFollowUp,
+} from '../outreach/inactivity-follow-up.repository';
+import {
+  inactivityParams,
+  inactivityPreviewQuery,
+  inactivityRuleInput,
+} from '../outreach/inactivity-follow-up.schema';
 import { createClickFollowUp, getClickFollowUp } from '../outreach/click-follow-up.service';
 import {
   listCampaignLinkClicks,
@@ -454,5 +464,26 @@ export async function createClickFollowUpHandler(req: Request, res: Response): P
   const { id, linkId } = clickFollowUpParams.parse(req.params);
   if (!req.user) throw new AppError('Unauthorized', 401);
   await createClickFollowUp(id, linkId, openFollowUpInput.parse(req.body), req.user.id);
+  sendSuccess(res, { configured: true }, 201);
+}
+
+export async function previewInactivityFollowUpHandler(req: Request, res: Response): Promise<void> {
+  const { id, trigger } = inactivityParams.parse(req.params);
+  const input = inactivityPreviewQuery.parse(req.query);
+  sendSuccess(res, { eligible: await countInactivityFollowUpLeads(id, trigger, input) });
+}
+
+export async function getInactivityFollowUpHandler(req: Request, res: Response): Promise<void> {
+  const { id, trigger } = inactivityParams.parse(req.params);
+  sendSuccess(res, { configured: await hasInactivityFollowUp(id, trigger) });
+}
+
+export async function activateInactivityFollowUpHandler(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const { id, trigger } = inactivityParams.parse(req.params);
+  if (!req.user) throw new AppError('Unauthorized', 401);
+  await activateInactivityFollowUp(id, trigger, inactivityRuleInput.parse(req.body), req.user.id);
   sendSuccess(res, { configured: true }, 201);
 }

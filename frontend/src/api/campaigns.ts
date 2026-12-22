@@ -704,23 +704,46 @@ export function useCampaignsSummary(campaignIds: string[]) {
   });
 }
 
-function followUpPath(id: string, linkId?: string): string {
-  return linkId
-    ? `/campaigns/${id}/link-clicks/${linkId}/follow-up`
-    : `/campaigns/${id}/open-follow-up`;
-}
+export type InactivityTrigger = 'no-open' | 'no-reply';
 
-export function useCampaignOpenFollowUp(id: string, linkId?: string) {
+export function useInactivityFollowUpPreview(
+  id: string,
+  trigger: InactivityTrigger | undefined,
+  input: { channel?: 'email' | 'sms'; delayHours?: number; includePast?: boolean },
+  enabled: boolean,
+) {
+  const delay = input.delayHours ?? 0;
   return useQuery({
-    queryKey: ['campaign-open-follow-up', id, linkId],
-    queryFn: async () => {
-      const response = await apiClient.get<ApiResponse<{ configured: boolean }>>(followUpPath(id, linkId));
+    queryKey: ['inactivity-follow-up-preview', id, trigger, input],
+    enabled: enabled && Boolean(trigger) && Boolean(input.channel) &&
+      Number.isInteger(delay) && delay >= 1 && delay <= 720 && input.includePast !== undefined,
+    queryFn: async ({ signal }) => {
+      const response = await apiClient.get<ApiResponse<{ eligible: number }>>(
+        `/campaigns/${id}/inactivity-follow-up/${trigger}/preview`, { params: input, signal },
+      );
       return response.data.data;
     },
   });
 }
 
-export function useCreateCampaignOpenFollowUp(id: string, linkId?: string) {
+function followUpPath(id: string, linkId?: string, inactivity?: InactivityTrigger): string {
+  if (inactivity) return `/campaigns/${id}/inactivity-follow-up/${inactivity}`;
+  return linkId
+    ? `/campaigns/${id}/link-clicks/${linkId}/follow-up`
+    : `/campaigns/${id}/open-follow-up`;
+}
+
+export function useCampaignOpenFollowUp(id: string, linkId?: string, inactivity?: InactivityTrigger) {
+  return useQuery({
+    queryKey: ['campaign-open-follow-up', id, linkId, inactivity],
+    queryFn: async () => {
+      const response = await apiClient.get<ApiResponse<{ configured: boolean }>>(followUpPath(id, linkId, inactivity));
+      return response.data.data;
+    },
+  });
+}
+
+export function useCreateCampaignOpenFollowUp(id: string, linkId?: string, inactivity?: InactivityTrigger) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
@@ -729,9 +752,9 @@ export function useCreateCampaignOpenFollowUp(id: string, linkId?: string) {
       delayHours: number;
       includePast: boolean;
     }) => {
-      await apiClient.post(followUpPath(id, linkId), input);
+      await apiClient.post(followUpPath(id, linkId, inactivity), input);
     },
-    onSuccess: () => queryClient.setQueryData(['campaign-open-follow-up', id, linkId], { configured: true }),
+    onSuccess: () => queryClient.setQueryData(['campaign-open-follow-up', id, linkId, inactivity], { configured: true }),
   });
 }
 

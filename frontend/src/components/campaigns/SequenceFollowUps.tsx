@@ -48,9 +48,15 @@ function EngagementStep({ campaignId }: { campaignId: string }) {
         <select className={selectClass} value={trigger} onChange={(event) => setTrigger(event.target.value)}>
           <option value="opened">Email opened</option>
           <option value="clicked">Link clicked</option>
+          <option value="no-open">No open recorded</option>
+          <option value="no-reply">No reply recorded</option>
         </select>
       </label>
-      {trigger === 'opened' ? <OpenFollowUp id={campaignId} /> : <TrackedLinkStep campaignId={campaignId} />}
+      {trigger === 'opened' && <OpenFollowUp key={trigger} id={campaignId} />}
+      {trigger === 'clicked' && <TrackedLinkStep campaignId={campaignId} />}
+      {(trigger === 'no-open' || trigger === 'no-reply') && (
+        <OpenFollowUp key={trigger} id={campaignId} inactivity={trigger} />
+      )}
     </>
   );
 }

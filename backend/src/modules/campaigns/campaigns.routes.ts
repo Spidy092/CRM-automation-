@@ -24,6 +24,9 @@ import {
   getOpenFollowUpHandler,
   createOpenFollowUpHandler,
   getClickFollowUpHandler,
+  previewInactivityFollowUpHandler,
+  getInactivityFollowUpHandler,
+  activateInactivityFollowUpHandler,
   createClickFollowUpHandler,
   getCampaignStatsHandler,
   getCampaignStepStatsHandler,
@@ -109,6 +112,21 @@ router.post(
   '/:id/link-clicks/:linkId/follow-up',
   authorize('admin', 'manager', 'marketing'),
   wrap(createClickFollowUpHandler),
+);
+router.get(
+  '/:id/inactivity-follow-up/:trigger/preview',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(previewInactivityFollowUpHandler),
+);
+router.get(
+  '/:id/inactivity-follow-up/:trigger',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(getInactivityFollowUpHandler),
+);
+router.post(
+  '/:id/inactivity-follow-up/:trigger',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(activateInactivityFollowUpHandler),
 );
 router.get('/:id/stats', wrap(getCampaignStatsHandler));
 router.get('/:id/stats/steps', wrap(getCampaignStepStatsHandler));
