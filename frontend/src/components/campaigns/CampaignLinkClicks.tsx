@@ -1,4 +1,3 @@
-import { OpenFollowUp } from './OpenFollowUp';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCampaignLinkClicks } from '@/api/campaigns';
@@ -10,7 +9,6 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 
 export function CampaignLinkClicks({ campaignId }: { campaignId: string }) {
   const [offset, setOffset] = useState(0);
-  const [linkId, setLinkId] = useState('');
   const clicks = useCampaignLinkClicks(campaignId, offset);
 
   return (
@@ -28,23 +26,6 @@ export function CampaignLinkClicks({ campaignId }: { campaignId: string }) {
             <p className="mb-3 text-sm text-muted-foreground">
               Clicks are attributed to the email recipient. Forwarded emails and automated scanners can register clicks.
             </p>
-            {clicks.data.links?.length > 0 && (
-              <div className="mb-4 rounded border p-3">
-                <label className="block text-sm font-medium">
-                  Link for follow-up
-                  <select value={linkId} onChange={(event) => setLinkId(event.target.value)}
-                    className="mt-1 block w-full rounded border bg-background p-2 text-sm">
-                    <option value="">Choose a tracked link</option>
-                    {clicks.data.links.map((link) => (
-                      <option key={link.id} value={link.id}>
-                        {link.label} · {link.template_name} · Link {link.position + 1}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {linkId && <OpenFollowUp key={linkId} id={campaignId} linkId={linkId} />}
-              </div>
-            )}
             {!clicks.data.items.length ? (
               <p className="text-sm">No per-link clicks recorded for this campaign yet.</p>
             ) : (
