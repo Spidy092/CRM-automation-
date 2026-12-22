@@ -193,9 +193,11 @@ export function useSubmitForm() {
     mutationFn: ({
       formId,
       data,
+      attribution,
     }: {
       formId: string;
       data: Record<string, unknown>;
+      attribution?: { crm_ref?: string; crm_request: string };
     }) =>
       apiClient
         .post<
@@ -204,7 +206,7 @@ export function useSubmitForm() {
             leadId?: string;
             redirectUrl?: string;
           }>
-        >(`/forms/${formId}/submit`, data)
+        >(`/forms/${formId}/submit`, data, { params: attribution })
         .then((r) => r.data),
   });
 }

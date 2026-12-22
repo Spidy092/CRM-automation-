@@ -1,3 +1,4 @@
+import { newsletterAttributionHandler } from '../tracking/email-attribution.controller';
 import { Router } from 'express';
 import { draftHandler } from './newsletter.drafts.controller';
 import { wrap } from '../../shared/utils/asyncHandler';
@@ -61,6 +62,7 @@ router.put('/admin/drafts/:id', wrap(draftHandler('update')));
 router.delete('/admin/drafts/:id', wrap(draftHandler('delete')));
 router.post('/admin/drafts/:id/send', wrap(draftHandler('send')));
 router.get('/admin/broadcasts', wrap(listBroadcastsHandler));
+router.get('/admin/broadcasts/:id/email-attribution', wrap(newsletterAttributionHandler));
 router.post('/admin/broadcasts/:id/retry-failed', wrap(retryBroadcastHandler));
 router.get('/admin/broadcasts/:id/uncertain-recipients', wrap(listUncertainRecipientsHandler));
 router.post('/admin/broadcast', wrap(broadcastHandler));

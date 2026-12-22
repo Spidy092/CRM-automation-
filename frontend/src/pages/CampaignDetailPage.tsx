@@ -1,3 +1,4 @@
+import { EmailAttributionReport } from '@/components/campaigns/EmailAttributionReport';
 import { CampaignLinkClicks } from '@/components/campaigns/CampaignLinkClicks';
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -467,7 +468,7 @@ export function CampaignDetailPage() {
       </div>
 
       {id && (role === 'admin' || role === 'manager' || role === 'marketing') && (
-        <CampaignLinkClicks key={id} campaignId={id} />
+        <div className="space-y-4"><CampaignLinkClicks key={id} campaignId={id} /><EmailAttributionReport key={id} kind="campaign" id={id} /></div>
       )}
 
       {/* Sequence Step Funnel */}

@@ -160,6 +160,7 @@ export async function submitFormHandler(
     const { formId } = formIdParamSchema.parse(req.params);
     const body = submitFormBodySchema.parse(req.body);
     const result = await formsService.submitForm(formId, body, {
+      attribution: req.query,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] ?? undefined,
       referrer: (req.headers.referer as string) ?? (req.headers.referrer as string) ?? undefined,

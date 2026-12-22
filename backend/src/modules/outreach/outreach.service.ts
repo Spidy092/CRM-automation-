@@ -635,6 +635,7 @@ export async function sendQuickMessage(
   leadId: string,
   input: QuickSendInput,
   actor: OutreachActor,
+  campaignId: string | null = null,
 ): Promise<OutreachLogRow> {
   if (input.channel === 'whatsapp' && !input.metaTemplate) {
     throw new AppError('Choose a Meta-approved WhatsApp template.', 422);
@@ -713,7 +714,7 @@ export async function sendQuickMessage(
 
   const log = await createLog({
     leadId,
-    campaignId: null,
+    campaignId,
     channel: input.channel,
     templateId,
     stepNumber: null,
@@ -723,7 +724,7 @@ export async function sendQuickMessage(
 
   const outcome = await dispatchOutbound({
     leadId,
-    campaignId: null,
+    campaignId,
     channel: input.channel,
     templateId: templateId ?? 'custom',
     body: dispatchBody,

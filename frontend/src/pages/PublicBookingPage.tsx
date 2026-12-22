@@ -32,6 +32,10 @@ export function PublicBookingPage() {
   const { data: pageData, isLoading: loadingPage } = usePublicBookingPage(slug ?? '');
   const { data: slotsData, isLoading: loadingSlots } = usePublicSlots(slug ?? '', selectedDate);
   const createBooking = useCreatePublicBooking();
+  const [attribution] = useState(() => ({
+    crm_ref: new URLSearchParams(window.location.search).get('crm_ref') ?? undefined,
+    crm_request: window.crypto.randomUUID(),
+  }));
 
   const page = pageData?.data;
   const slots = slotsData?.data?.slots ?? [];
@@ -44,6 +48,7 @@ export function PublicBookingPage() {
 
     try {
       const result = await createBooking.mutateAsync({
+        attribution,
         slug: slug ?? '',
         data: {
           bookerName: name.trim(),

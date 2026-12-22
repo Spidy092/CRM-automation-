@@ -179,8 +179,8 @@ export function usePublicSlots(slug: string, date: string) {
 
 export function useCreatePublicBooking() {
   return useMutation({
-    mutationFn: ({ slug, data }: { slug: string; data: CreateBookingInput }) =>
-      apiClient.post<ApiResponse<Booking>>(`/scheduling/book/${slug}`, data).then((r) => r.data),
+    mutationFn: ({ slug, data, attribution }: { slug: string; data: CreateBookingInput; attribution?: { crm_ref?: string; crm_request: string } }) =>
+      apiClient.post<ApiResponse<Booking>>(`/scheduling/book/${slug}`, data, { params: attribution }).then((r) => r.data),
   });
 }
 

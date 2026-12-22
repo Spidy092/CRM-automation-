@@ -1,3 +1,4 @@
+import { EmailUtmPreview } from '@/components/campaigns/EmailUtmPreview';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -914,6 +915,13 @@ export function CampaignFormPage() {
               </div>
             )}
 
+            {selectedSequence?.steps.filter((item) => item.channel === 'email').map((item) => {
+              const template = templateById.get(item.templateId);
+              return template ? (
+                <EmailUtmPreview key={item.stepNumber} kind="campaign" id={savedCampaignId ?? undefined}
+                  label={name} html={template.html_body ?? template.body} />
+              ) : null;
+            })}
             {!sequenceId && !showNewSequence && (
               <p className="flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />

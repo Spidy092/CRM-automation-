@@ -1,3 +1,7 @@
+import {
+  campaignAttributionHandler,
+  emailAttributionPreviewHandler,
+} from '../tracking/email-attribution.controller';
 import { Router } from 'express';
 import { wrap } from '../../shared/utils/asyncHandler';
 import { authenticate } from '../../shared/middleware/auth';
@@ -55,6 +59,11 @@ router.get(
   '/operations-summary',
   authorize('admin', 'manager', 'sales', 'marketing', 'viewer'),
   wrap(getCampaignsSummaryHandler),
+);
+router.post(
+  '/email-attribution/preview',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(emailAttributionPreviewHandler),
 );
 router.get('/:id', wrap(getCampaignHandler));
 router.post('/', authorize('admin', 'manager', 'marketing'), wrap(createCampaignHandler));
@@ -127,6 +136,11 @@ router.post(
   '/:id/inactivity-follow-up/:trigger',
   authorize('admin', 'manager', 'marketing'),
   wrap(activateInactivityFollowUpHandler),
+);
+router.get(
+  '/:id/email-attribution',
+  authorize('admin', 'manager', 'marketing'),
+  wrap(campaignAttributionHandler),
 );
 router.get('/:id/stats', wrap(getCampaignStatsHandler));
 router.get('/:id/stats/steps', wrap(getCampaignStepStatsHandler));

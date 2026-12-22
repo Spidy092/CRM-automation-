@@ -1,3 +1,4 @@
+import { EmailUtmPreview } from '@/components/campaigns/EmailUtmPreview';
 import { NEWSLETTER_TOPIC_LABELS, formatNewsletterDate } from '@/lib/newsletterPresentation';
 import { useModalFocus } from '@/hooks/useModalFocus';
 import { useId, useMemo, useState } from 'react';
@@ -427,6 +428,7 @@ export function NewsletterBroadcastModal({ onClose, draft }: Props) {
               <div className={`mx-auto overflow-hidden rounded-lg border ${previewMode === 'mobile' ? 'max-w-[375px]' : 'max-w-full'}`}>
                 <iframe title={`Email preview (${previewMode})`} sandbox="" srcDoc={previewDoc} className="h-80 w-full bg-white" />
               </div>
+              <EmailUtmPreview kind="newsletter" label={watched.subject ?? ''} html={effectiveHtml} />
               <details className="rounded-lg border p-3 text-sm">
                 <summary className="cursor-pointer font-medium">Plain-text alternative</summary>
                 <pre className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{stripToText(effectiveHtml)}</pre>
