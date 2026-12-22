@@ -56,6 +56,10 @@ export function PublicFormPage() {
   const { slug } = useParams<{ slug: string }>();
   const { data, isLoading, error } = useFormBySlug(slug ?? "");
   const submitForm = useSubmitForm();
+  const [attribution] = useState(() => ({
+    crm_ref: new URLSearchParams(window.location.search).get('crm_ref') ?? undefined,
+    crm_request: window.crypto.randomUUID(),
+  }));
   const form = data?.data;
   const schema = useMemo(
     () => publicFormSchema(form?.fields ?? []),
@@ -94,6 +98,7 @@ export function PublicFormPage() {
 
     try {
       const response = await submitForm.mutateAsync({
+        attribution,
         formId: form.id,
         data: values,
       });

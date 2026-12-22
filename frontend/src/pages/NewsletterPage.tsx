@@ -1,3 +1,4 @@
+import { EmailAttributionReport } from '@/components/campaigns/EmailAttributionReport';
 import { NewsletterDraftsPanel } from '@/components/ui/NewsletterDraftsPanel';
 import { NewsletterContactsModal } from '@/components/ui/NewsletterContactsModal';
 import { useEffect, useRef, useState } from 'react';
@@ -595,8 +596,9 @@ export function NewsletterPage() {
                   <div className="flex justify-between"><dt className="text-slate-500">Finished</dt><dd>{new Date(selectedBroadcast.finishedAt).toLocaleString()} ({selectedBroadcast.timezone})</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Accepted / Failed</dt><dd>{selectedBroadcast.accepted} / {selectedBroadcast.failed} (attempted {selectedBroadcast.attempted}, skipped {selectedBroadcast.skipped})</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Uncertain sends</dt><dd>{selectedBroadcast.uncertain ?? 0} — outcome unknown, never auto-resent</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-500">Delivered / Bounced / Clicked / Unsubscribed</dt><dd>Unavailable — no provider event feed for newsletters</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">Delivered / Bounced / Unsubscribed</dt><dd>Unavailable — no provider event feed for newsletters</dd></div>
                 </dl>
+                <EmailAttributionReport key={selectedBroadcast.id} kind="newsletter" id={selectedBroadcast.id} />
                 {selectedBroadcast.failed > 0 && (
                   <p className="mt-2 rounded bg-red-50 p-2 text-xs text-red-800" role="alert">
                     {selectedBroadcast.failed} recipient(s) were not accepted by any provider. Failures are per-recipient and actionable in the worker outcome record; partial sends are never retried wholesale to avoid duplicates. Check provider credentials (SendGrid/SMTP) and re-send only to the failed segment.

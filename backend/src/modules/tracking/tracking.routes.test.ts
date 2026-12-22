@@ -1,10 +1,17 @@
+import { recordNewsletterEmailClick } from './email-attribution.repository';
 import request from 'supertest';
 import express from 'express';
 import { trackingRoutes } from './tracking.routes';
 import { recordTrackedEmailClick } from './email-link-tracking.repository';
 import { recordOpen, recordClick } from './tracking.utils';
 
-jest.mock('./email-link-tracking.repository', () => ({ recordTrackedEmailClick: jest.fn() }));
+jest.mock('./email-attribution.repository', () => ({
+  recordCampaignAttributionClick: jest.fn(),
+  recordNewsletterEmailClick: jest.fn(),
+}));
+jest.mock('./email-link-tracking.repository', () => ({
+  recordTrackedEmailClick: jest.fn(),
+}));
 jest.mock('./tracking.utils', () => ({
   recordOpen: jest.fn(),
   recordClick: jest.fn(),
@@ -113,4 +120,17 @@ describe('GET /track/link/:id', () => {
     expect(response.status).toBe(404);
     expect(response.headers.location).toBeUndefined();
   });
+});
+
+it('redirects newsletter clicks using only the persisted destination', async () => {
+  const id = '97073b16-b331-427d-beb0-a4083d59b321';
+  jest.mocked(recordNewsletterEmailClick).mockResolvedValue({
+    destination: 'https://example.com/news?utm_source=newsletter',
+    reference: id,
+  });
+  const response = await request(app)
+    .get(`/track/newsletter-link/${id}`)
+    .query({ url: 'https://example.net' });
+  expect(response.status).toBe(302);
+  expect(response.headers.location).toBe('https://example.com/news?utm_source=newsletter');
 });

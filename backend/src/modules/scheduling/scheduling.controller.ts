@@ -1,3 +1,4 @@
+import { captureEmailConversion } from '../tracking/email-attribution.service';
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument -- TODO: refactor away from `any` casts (legacy debt) */
 import { Request, Response, NextFunction } from 'express';
 import { sendSuccess } from '../../shared/utils/response';
@@ -167,6 +168,7 @@ export async function createPublicBookingHandler(
     const { slug } = bookingUrlSlugParamSchema.parse(req.params);
     const body = createBookingSchema.parse(req.body);
     const booking = await schedulingService.createBooking(slug, body);
+    await captureEmailConversion('booking', booking.id, body.bookerEmail, req.query);
     sendSuccess(res, booking, 201);
   } catch (err) {
     next(err);

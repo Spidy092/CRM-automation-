@@ -1,3 +1,7 @@
+import {
+  recordCampaignAttributionClick,
+  recordNewsletterEmailClick,
+} from './email-attribution.repository';
 /* eslint-disable @typescript-eslint/no-misused-promises -- route handlers are async by design (legacy debt) */
 import { Router, Request, Response } from 'express';
 import { recordOpen, recordClick } from './tracking.utils';
@@ -78,6 +82,35 @@ router.get('/click/:logId', async (req: Request, res: Response) => {
   }
 });
 
+function withAttributionReference(target: string, reference?: string): string {
+  const origin = process.env.FRONTEND_URL ?? process.env.APP_BASE_URL ?? process.env.BASE_URL;
+  if (!origin || !reference) return target;
+  try {
+    const url = new URL(target);
+    if (url.origin !== new URL(origin).origin || !/^\/(forms|book)\/[^/]+$/.test(url.pathname))
+      return target;
+    url.searchParams.set('crm_ref', reference);
+    return url.href;
+  } catch {
+    return target;
+  }
+}
+
+router.get(
+  '/newsletter-link/:id',
+  wrap(async (req: Request, res: Response): Promise<void> => {
+    const id = trackedLinkIdSchema.parse(req.params.id);
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    const click = await recordNewsletterEmailClick(id);
+    const target = sanitizeRedirectUrl(click?.destination);
+    if (!target) {
+      res.sendStatus(404);
+      return;
+    }
+    res.redirect(302, withAttributionReference(target, click?.reference));
+  }),
+);
+
 router.get(
   '/link/:id',
   wrap(async (req: Request, res: Response): Promise<void> => {
@@ -88,7 +121,13 @@ router.get(
       res.sendStatus(404);
       return;
     }
-    res.redirect(302, target);
+    let reference: string | undefined;
+    try {
+      reference = (await recordCampaignAttributionClick(id))?.reference;
+    } catch {
+      logger.warn('Campaign click attribution unavailable');
+    }
+    res.redirect(302, withAttributionReference(target, reference));
   }),
 );
 

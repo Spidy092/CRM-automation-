@@ -1,3 +1,4 @@
+import { findCampaignById } from '../campaigns/campaigns.repository';
 /**
  * Per-provider outbound dispatch helpers consumed by the outreach worker
  * (src/workers/outreach.worker.ts → `sendViaConnector`).
@@ -193,10 +194,13 @@ export async function dispatchOutbound(input: DispatchInput): Promise<DispatchOu
           } else {
             emailBody += pixel;
           }
+          const campaign = input.campaignId ? await findCampaignById(input.campaignId) : null;
           const tracked = prepareTrackedEmailLinks(
             emailBody,
             baseUrl,
-            input.campaignId ?? undefined,
+            campaign
+              ? { id: campaign.id, label: campaign.name, source: 'crm' }
+              : (input.campaignId ?? undefined),
           );
           await saveTrackedEmailLinks(input.logId, tracked.links);
           emailBody = tracked.html;

@@ -1,3 +1,5 @@
+import { prepareTrackedEmailLinks } from '../modules/tracking/email-link-tracking';
+import { saveNewsletterEmailLinks } from '../modules/tracking/email-attribution.repository';
 import { Worker, type Job, type ConnectionOptions } from 'bullmq';
 import { NEWSLETTER_QUEUE, getBullConnection, type NewsletterBroadcastJob } from './queue';
 import { logger } from '../shared/utils/logger';
@@ -464,12 +466,32 @@ export async function processBroadcast(job: Job<NewsletterBroadcastJob>): Promis
         throw err;
       }
 
+      let trackedHtml = html;
+      if (broadcastRecordId && dbAvailable) {
+        try {
+          const tracked = prepareTrackedEmailLinks(
+            html,
+            process.env.APP_BASE_URL ?? process.env.BASE_URL ?? baseUrl,
+            {
+              id: broadcastRecordId,
+              label: subject,
+              source: 'newsletter',
+            },
+          );
+          await saveNewsletterEmailLinks(broadcastRecordId, sub.id, tracked.links);
+          trackedHtml = tracked.html;
+        } catch {
+          logger.warn('Newsletter link attribution unavailable', {
+            broadcastId: broadcastRecordId,
+          });
+        }
+      }
       attempted += 1;
       const result = await sendToRecipient({
         subscriberId: sub.id,
         email: sub.email,
         subject,
-        html,
+        html: trackedHtml,
         text,
       });
       // Persist the shared cap before receipts. A crash/error leaves the

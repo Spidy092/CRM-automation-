@@ -78,6 +78,7 @@ export async function sendEligibleFollowUp(
       id: rule.created_by,
       role: 'system',
     },
+    delivery.campaign_id,
   );
   return true;
 }

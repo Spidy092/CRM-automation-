@@ -1,3 +1,4 @@
+import { captureEmailConversion } from '../tracking/email-attribution.service';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { writeAuditLog } from '../../shared/utils/audit';
 import { logger } from '../../shared/utils/logger';
@@ -389,7 +390,7 @@ async function captureFormLead(
 export async function submitForm(
   formId: string,
   data: Record<string, unknown>,
-  meta: { ipAddress?: string; userAgent?: string; referrer?: string },
+  meta: { ipAddress?: string; userAgent?: string; referrer?: string; attribution?: unknown },
 ): Promise<{
   submission: FormSubmissionRow;
   leadId?: string;
@@ -474,6 +475,17 @@ export async function submitForm(
     const errorMsg = (err as Error).message;
     logger.error('Failed to dispatch form emails', { formId: form.id, error: errorMsg });
     emailStatus = { success: false, sentCount: 0, failedCount: 1, errors: [errorMsg] };
+  }
+
+  if (meta.attribution !== undefined) {
+    const emailField = form.fields.find((field) => field.type === 'email');
+    const email = emailField ? data[emailField.name] : undefined;
+    await captureEmailConversion(
+      'form',
+      submission.id,
+      typeof email === 'string' ? email : undefined,
+      meta.attribution,
+    );
   }
 
   return {

@@ -8,11 +8,25 @@ export interface TrackedEmailLink {
   label: string;
 }
 
+export interface EmailUtmContext {
+  id: string;
+  label: string;
+  source: 'crm' | 'newsletter';
+}
+
+function utmLabel(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+}
+
 /** Keep the email markup intact and replace only the link destinations. */
 export function prepareTrackedEmailLinks(
   html: string,
   trackingOrigin: string,
-  campaignId?: string,
+  context?: EmailUtmContext | string,
 ): { html: string; links: TrackedEmailLink[] } {
   const links: TrackedEmailLink[] = [];
   const document = load(html, { sourceCodeLocationInfo: true });
@@ -45,36 +59,42 @@ export function prepareTrackedEmailLinks(
       document(anchor).find('img[alt]').first().attr('alt')?.trim() ||
       destination.hostname;
     if (
-      /unsubscribe|opt[-_ ]?out/i.test(destination.pathname) ||
+      /unsubscribe|opt[-_ ]?out|\/newsletter\/(confirm|preferences)/i.test(destination.pathname) ||
       /unsubscribe|opt[-_ ]?out/i.test(label)
     )
       continue;
 
-    if (campaignId) {
+    const signed = [...destination.searchParams.keys()].some((key) =>
+      /^(signature|sig|hmac|x-amz-signature|x-goog-signature)$/i.test(key),
+    );
+    if (signed) continue;
+    if (context) {
       const tags = new URLSearchParams();
+      const campaign =
+        typeof context === 'string' ? { id: context, label: context, source: 'crm' } : context;
       const defaults = {
-        utm_source: 'crm',
+        utm_source: campaign.source,
         utm_medium: 'email',
-        utm_campaign: campaignId,
+        utm_campaign: utmLabel(campaign.label) || campaign.id,
+        utm_id: campaign.id,
+        utm_content: `link-${position + 1}`,
+        utm_source_platform: 'crm',
       };
-      // Signed destinations can reject additional query parameters.
-      const signed = [...destination.searchParams.keys()].some((key) =>
-        /^(signature|sig|hmac|x-amz-signature|x-goog-signature)$/i.test(key),
-      );
-      if (!signed) {
-        for (const [key, value] of Object.entries(defaults)) {
-          if (!destination.searchParams.has(key)) tags.set(key, value);
-        }
-        if (tags.size) {
-          destination.search = destination.search
-            ? `${destination.search}&${tags.toString()}`
-            : tags.toString();
-        }
+      for (const [key, value] of Object.entries(defaults)) {
+        if (!destination.searchParams.has(key)) tags.set(key, value);
+      }
+      if (tags.size) {
+        destination.search = destination.search
+          ? `${destination.search}&${tags.toString()}`
+          : tags.toString();
       }
     }
 
     const id = randomUUID();
-    const trackingUrl = new URL(`/track/link/${id}`, trackingOrigin);
+    const trackingUrl = new URL(
+      `/track/${typeof context === 'object' && context.source === 'newsletter' ? 'newsletter-link' : 'link'}/${id}`,
+      trackingOrigin,
+    );
     html =
       html.slice(0, location.startOffset) +
       `href="${trackingUrl.href}"` +
