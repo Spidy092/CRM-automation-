@@ -1,3 +1,4 @@
+import { SequenceFollowUps } from '@/components/campaigns/SequenceFollowUps';
 import { useState, Component, type ReactNode, type ErrorInfo } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -469,6 +470,7 @@ export function OutreachSequencesPage() {
                       onCancel={() => setEditingId(null)}
                       isPending={updateSequence.isPending}
                     />
+                    <SequenceFollowUps sequenceId={seq.id} />
                   </CardContent>
                 </Card>
               </CardErrorBoundary>
