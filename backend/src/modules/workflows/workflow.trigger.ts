@@ -18,7 +18,6 @@ const supportedTriggerEvents = new Set<WorkflowTriggerType>([
   'booking.created',
   'booking.cancelled',
   'webhook.received',
-  'schedule.reached',
 ]);
 
 export interface WorkflowDomainEvent {

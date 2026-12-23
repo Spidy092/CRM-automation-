@@ -46,6 +46,7 @@ const actionTypes = [
   'sequence.enroll',
   'notification.send',
   'webhook.call',
+  'campaign.launch',
 ] as const satisfies readonly WorkflowActionType[];
 
 export const workflowConditionSchema: z.ZodTypeAny = z.lazy(() =>
@@ -86,6 +87,13 @@ export const workflowNodeSchema = z
       .object({
         event: z.enum(triggerTypes),
         filters: workflowConditionSchema.optional(),
+        schedule: z
+          .object({
+            localDateTime: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+            timezone: z.string().trim().min(1).max(100),
+          })
+          .strict()
+          .optional(),
       })
       .optional(),
     condition: workflowConditionSchema.optional(),
@@ -107,6 +115,8 @@ export const workflowDefinitionSchema = z.object({
   entryNodeId: z.string().min(1).max(80),
   nodes: z.array(workflowNodeSchema).min(2).max(100),
 });
+
+export const scheduledCampaignActionSchema = z.object({ campaign_id: z.string().uuid() }).strict();
 
 export type WorkflowDefinitionInput = z.infer<typeof workflowDefinitionSchema>;
 

@@ -5,6 +5,17 @@ import { WorkflowBuilderPage } from '../WorkflowBuilderPage';
 
 const mutateCreate = vi.fn();
 const mutateValidate = vi.fn();
+const campaignId = 'f0dfe0d6-cd5d-4f56-a199-b257da8e095d';
+
+vi.mock('@/api/campaigns', () => ({
+  useCampaigns: () => ({
+    isSuccess: true,
+    data: [
+      { id: campaignId, name: 'Upcoming campaign', status: 'draft', sequence_id: 'sequence-1' },
+      { id: 'active-campaign', name: 'Active campaign', status: 'active' },
+    ],
+  }),
+}));
 
 vi.mock('@/api/workflows', () => ({
   useCreateWorkflow: () => ({ mutateAsync: mutateCreate, isPending: false }),
@@ -37,6 +48,30 @@ describe('WorkflowBuilderPage', () => {
       type: 'lead.add_tag',
       input: { tag: 'new-lead' },
     });
+  });
+
+  it('saves a one-time campaign launch with the selected wall time and timezone', async () => {
+    renderWithProviders(<WorkflowBuilderPage />);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Scheduled campaign' } });
+    fireEvent.change(screen.getByLabelText('Start when'), { target: { value: 'schedule.reached' } });
+
+    expect(screen.queryByRole('option', { name: /Active campaign/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Campaign'), { target: { value: campaignId } });
+    fireEvent.change(screen.getByLabelText('Launch date and time'), {
+      target: { value: '2099-01-02T10:30' },
+    });
+    fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'Asia/Kolkata' } });
+    fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
+
+    await waitFor(() => expect(mutateCreate).toHaveBeenCalledTimes(1));
+    expect(mutateCreate.mock.calls[0][0].definition.nodes).toMatchObject([
+      { type: 'trigger', trigger: {
+        event: 'schedule.reached',
+        schedule: { localDateTime: '2099-01-02T10:30', timezone: 'Asia/Kolkata' },
+      } },
+      { type: 'action', action: { type: 'campaign.launch', input: { campaign_id: campaignId } } },
+      { type: 'end' },
+    ]);
   });
 
   it('shows local JSON errors without calling the API', async () => {
